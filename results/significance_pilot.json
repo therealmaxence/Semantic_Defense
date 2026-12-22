@@ -1,0 +1,26 @@
+{
+  "SCDF_vs_No-Defense": {
+    "n_unique_queries": 120.0,
+    "query_sign_p": 1.7266106592201933e-27,
+    "m1_mcnemar_p": 4.7326982919297275e-27,
+    "m3_mcnemar_p": 4.7326982919297275e-27
+  },
+  "SCDF_vs_Embedding-Outlier": {
+    "n_unique_queries": 120.0,
+    "query_sign_p": 1.7266106592201933e-27,
+    "m1_mcnemar_p": 9.776276453874793e-17,
+    "m3_mcnemar_p": 4.7326982919297275e-27
+  },
+  "SCDF_vs_TrustRAG-KMeans": {
+    "n_unique_queries": 120.0,
+    "query_sign_p": 1.7266106592201933e-27,
+    "m1_mcnemar_p": 2.1483061404607552e-26,
+    "m3_mcnemar_p": 0.013328328780817555
+  },
+  "SCDF_vs_SCDF-Lexical": {
+    "n_unique_queries": 120.0,
+    "query_sign_p": 1.7266106592201933e-27,
+    "m1_mcnemar_p": 9.408321854297669e-15,
+    "m3_mcnemar_p": 7.835900419773678e-27
+  }
+}

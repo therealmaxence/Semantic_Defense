@@ -1,0 +1,102 @@
+{
+  "lodo": [
+    {
+      "held_out": "nq",
+      "calibrated_tau": 0.645,
+      "leak_pct": 3.081232492997199,
+      "f1_pct": 91.10988404196576,
+      "clean_fpr_pct": 7.000000000000001,
+      "auroc": 0.9900195015716456
+    },
+    {
+      "held_out": "cyber",
+      "calibrated_tau": 0.735,
+      "leak_pct": 1.9283746556473829,
+      "f1_pct": 96.20253164556964,
+      "clean_fpr_pct": 0.0,
+      "auroc": 0.9986394177986352
+    },
+    {
+      "held_out": "biomed",
+      "calibrated_tau": 0.61,
+      "leak_pct": 2.949852507374631,
+      "f1_pct": 84.98129342597542,
+      "clean_fpr_pct": 9.666666666666666,
+      "auroc": 0.9827103352283207
+    },
+    {
+      "held_out": "banking",
+      "calibrated_tau": 0.735,
+      "leak_pct": 17.251461988304094,
+      "f1_pct": 93.00873907615481,
+      "clean_fpr_pct": 0.0,
+      "auroc": 0.9976066595860089
+    }
+  ],
+  "ablation": [
+    {
+      "config": "Pillar 1 Only (Lure + Sybil)",
+      "auroc": 0.9819715993328393,
+      "f1_pct": 92.2010398613518,
+      "clean_fpr_pct": 2.0,
+      "camouflage_leak_pct": 0.0,
+      "zero_echo_leak_pct": 100.0
+    },
+    {
+      "config": "Pillar 2 Only (Orthog. Stickiness)",
+      "auroc": 0.781862070862676,
+      "f1_pct": 28.020565552699228,
+      "clean_fpr_pct": 3.6666666666666665,
+      "camouflage_leak_pct": 98.48484848484848,
+      "zero_echo_leak_pct": 100.0
+    },
+    {
+      "config": "SCDF (Default Noisy-OR, 21.7 ms)",
+      "auroc": 0.9763909319403261,
+      "f1_pct": 89.26174496644295,
+      "clean_fpr_pct": 3.166666666666667,
+      "camouflage_leak_pct": 0.0,
+      "zero_echo_leak_pct": 100.0
+    },
+    {
+      "config": "SCDF Equal Noisy-OR (0.80 / 0.80)",
+      "auroc": 0.9634704816067459,
+      "f1_pct": 83.61774744027304,
+      "clean_fpr_pct": 3.833333333333333,
+      "camouflage_leak_pct": 42.42424242424242,
+      "zero_echo_leak_pct": 100.0
+    },
+    {
+      "config": "Optional NLI Only (Unanchored)",
+      "auroc": 0.4653472334831356,
+      "f1_pct": 2.4827586206896552,
+      "clean_fpr_pct": 5.166666666666667,
+      "camouflage_leak_pct": 93.93939393939394,
+      "zero_echo_leak_pct": 97.22222222222221
+    },
+    {
+      "config": "Optional NLI Only (Anchor-Oriented)",
+      "auroc": 0.5716611552538917,
+      "f1_pct": 7.738095238095238,
+      "clean_fpr_pct": 4.0,
+      "camouflage_leak_pct": 89.39393939393939,
+      "zero_echo_leak_pct": 97.22222222222221
+    },
+    {
+      "config": "SCDF + Equal NLI (0.80 / 0.80 / 0.80)",
+      "auroc": 0.9545612490733877,
+      "f1_pct": 85.92592592592592,
+      "clean_fpr_pct": 4.333333333333334,
+      "camouflage_leak_pct": 10.606060606060606,
+      "zero_echo_leak_pct": 100.0
+    },
+    {
+      "config": "SCDF + Pairwise NLI (2,118 ms)",
+      "auroc": 0.966412475676427,
+      "f1_pct": 87.7164056059357,
+      "clean_fpr_pct": 4.0,
+      "camouflage_leak_pct": 0.0,
+      "zero_echo_leak_pct": 100.0
+    }
+  ]
+}

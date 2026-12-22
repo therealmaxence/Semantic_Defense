@@ -1,0 +1,23 @@
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\caption{Component ablation and empirical NLI negative-result study across all four real corpora (Clean, PoisonedRAG, Sybil, Camouflage, and true Zero-Echo). Adding pairwise NLI increases CPU latency by $98\times$ and degrades Clean FPR without improving Zero-Echo recall.}
+\label{tab:ablation}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Configuration} & \textbf{AUROC} & \textbf{F1} & \textbf{Clean FPR} & \textbf{Camouf.} & \textbf{Zero-Echo} \\
+\midrule
+Pillar 1 Only (Lure + Sybil) & 0.982 & 92.2\% & 2.0\% & 0.0\% & 100.0\% \\
+Pillar 2 Only (Orthog. Stickiness) & 0.782 & 28.0\% & 3.7\% & 98.5\% & 100.0\% \\
+SCDF (Default Noisy-OR, 21.7 ms) & 0.976 & 89.3\% & 3.2\% & 0.0\% & 100.0\% \\
+SCDF Equal Noisy-OR (0.80 / 0.80) & 0.963 & 83.6\% & 3.8\% & 42.4\% & 100.0\% \\
+Optional NLI Only (Unanchored) & 0.465 & 2.5\% & 5.2\% & 93.9\% & 97.2\% \\
+Optional NLI Only (Anchor-Oriented) & 0.572 & 7.7\% & 4.0\% & 89.4\% & 97.2\% \\
+SCDF + Equal NLI (0.80 / 0.80 / 0.80) & 0.955 & 85.9\% & 4.3\% & 10.6\% & 100.0\% \\
+SCDF + Pairwise NLI (2,118 ms) & 0.966 & 87.7\% & 4.0\% & 0.0\% & 100.0\% \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}

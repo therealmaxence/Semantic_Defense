@@ -1,0 +1,42 @@
+# Python virtual environment & packaging
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+
+# Python cache & pytest
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Secrets & local API keys
+.env
+
+# Large raw downloaded corpora & local LLM/intermediate caches
+data/raw/
+results/*.sqlite
+results/ckpt_*.json
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.bbl
+*.blg
+
+# Personal local notes (never commit)
+summary.md
+
+# OS / IDE
+.DS_Store
+Thumbs.db

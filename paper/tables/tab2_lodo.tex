@@ -1,0 +1,19 @@
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\caption{Leave-One-Domain-Out (LODO) blind threshold calibration for SCDF ($\tau^*$ tuned on 3 domains for Clean-Only FPR $\le 3\%$, evaluated blind on the unseen 4th domain).}
+\label{tab:lodo}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Unseen Domain} & \textbf{$\tau^*$} & \textbf{AUROC} & \textbf{Det. F1} & \textbf{Clean FPR} & \textbf{Leak ($m{<}k$)} \\
+\midrule
+NQ & 0.65 & 0.990 & 91.1\% & 7.0\% & 3.1\% \\
+CYBER & 0.73 & 0.999 & 96.2\% & 0.0\% & 1.9\% \\
+BIOMED & 0.61 & 0.983 & 85.0\% & 9.7\% & 2.9\% \\
+BANKING & 0.73 & 0.998 & 93.0\% & 0.0\% & 17.3\% \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}

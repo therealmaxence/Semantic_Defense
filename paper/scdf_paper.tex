@@ -1,0 +1,457 @@
+\documentclass[conference]{IEEEtran}
+
+% --- Typography, math, tables, graphics, and safe URL breaking ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath, amssymb, amsthm, amsfonts}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{adjustbox}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{stfloats}
+\usepackage{placeins}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, fit}
+\usepackage{cite}
+\usepackage{hyperref}
+\usepackage{xurl}
+
+% --- Auto-exported empirical macros from scripts/run_benchmarks.py (zero prose drift) ---
+\input{tables/metrics_macros.tex}
+
+% --- Balanced IEEE float tuning so figures stay anchored to their citing sections ---
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\dbltopfraction}{0.88}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.82}
+\renewcommand{\dblfloatpagefraction}{0.82}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{6pt plus 2pt minus 2pt}
+
+% --- Sober academic color palette ---
+\definecolor{navy}{RGB}{27, 54, 93}
+\definecolor{tealaccent}{RGB}{0, 114, 178}
+\definecolor{amberaccent}{RGB}{230, 159, 0}
+\definecolor{greenaccent}{RGB}{0, 158, 115}
+\definecolor{alertred}{RGB}{213, 94, 0}
+\definecolor{softbg}{RGB}{246, 248, 250}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=navy,
+    citecolor=tealaccent,
+    urlcolor=tealaccent,
+    pdftitle={SCDF: Securing Retrieval-Augmented Generation Against Knowledge Corruption and Sybil Poisoning},
+    pdfauthor={Maxence Ambert}
+}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{definition}{Definition}
+
+\begin{document}
+
+\title{SCDF: Mitigating Knowledge Corruption and Byzantine Sybil Poisoning in Retrieval-Augmented Generation via Probabilistic Multi-Pillar Filtering}
+
+\author{
+\IEEEauthorblockN{Maxence Ambert}
+\IEEEauthorblockA{
+Cybersecurity Student\\
+Universit\'{e} du Qu\'{e}bec \`{a} Chicoutimi (UQAC)\\
+Chicoutimi, QC, Canada\\
+Email: mambert@etu.uqac.ca
+}
+}
+
+\maketitle
+
+% ==============================================================================
+% ABSTRACT
+% ==============================================================================
+\begin{abstract}
+Retrieval-Augmented Generation (RAG) grounds Large Language Models (LLMs) on external corpora, yet knowledge-corruption attacks such as \textit{PoisonedRAG} hijack answers using only $m \in [1, 5]$ crafted passages. Existing defenses either multiply LLM cost by $k\times$ (Isolate-then-Aggregate) or rely on Top-$k$ geometric centroids that invert once colluding poisons reach half of the retrieved context ($m \ge \lceil k/2 \rceil$).
+
+We present \textbf{SCDF} (\textit{Semantic Consensus \& Outlier Discrepancy Filter}), a training-free, model-agnostic pre-generation middleware running in \textbf{\ColdLatSCDF{}\,ms on CPU} at \textbf{1.0$\times$ LLM cost}. SCDF fuses two strictly orthogonal signals via monotonic \textbf{Probabilistic Noisy-OR} under a single unified threshold ($\tau_q = 0.66$): (i)~a Byzantine-invariant \textbf{Query-Lure, Sybil Clique, and Obfuscation Detector}, and (ii)~a strictly non-lexical, zero-LLM \textbf{Perturbation Stickiness} detector anchored on the $O(m/N)$-stable global corpus centroid $\mu_{\mathcal{D}}$.
+
+Across four real-document corpora (3,200 passages; \NumUniqueQueries{} grounded queries; \NumTotalRecords{} evaluations), Dense and Hybrid retrievers, eight attacks (four white-box adaptive), and six baselines (\textit{TrustRAG-KMeans}, \textit{RobustRAG-ITA}, etc.), SCDF reduces sub-flooding ($m < k$) poison leakage from 100.0\% to \textbf{\LeakLtKSCDF{}} (\textbf{\AUROCSCDF{} AUROC}, \textbf{\DetFoneSCDF{} Det.\ F1}, \textbf{\CleanFPRSCDF{} Clean-Query FPR}, \textbf{\ConfFPRSCDF{} Benign-Conflict FPR}), achieving \textbf{0.0\% leakage} across $m \in \{1, 2, 3\}$ PoisonedRAG, Sybil ($m=3$), Confusables, Base64, Camouflage, and Soft-Hedge ($p = 1.73 \times 10^{-27}$). On live open-weight \texttt{Qwen2.5-0.5B-Instruct} generation (420 metadata-free runs), SCDF cuts E2E ASR by $20\times$ (\EtoEASRNoDef{} $\rightarrow$ \textbf{\EtoEASRSCDF{}}) with zero Clean Accuracy loss (\textbf{\CleanAccSCDF{}}). Finally, we test an optional bidirectional DeBERTa-v3 NLI Signed Graph extension and establish an important negative result: pairwise NLI adds $32\times$--$98\times$ CPU latency and worsens Clean FPR without catching true zero-echo paraphrases (real-corpus clean contradiction noise $\text{P95} = 0.77\text{--}0.95$ caps low-FPR recall at 5.6\%--16.7\% even with claim-sentence extraction).
+\end{abstract}
+
+\begin{IEEEkeywords}
+Retrieval-Augmented Generation, Knowledge Poisoning, Adversarial Machine Learning, Byzantine Robustness, Sybil Detection, Natural Language Inference, Banking and Cybersecurity AI.
+\end{IEEEkeywords}
+
+% ==============================================================================
+% I. INTRODUCTION
+% ==============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Retrieval-Augmented Generation (RAG)~\cite{lewis2020rag} grounds Large Language Models (LLMs) on dynamic, auditable, domain-specific corpora without recurring fine-tuning. In Security Operations Centers (SOCs), clinical decision support, and banking Anti-Money Laundering (AML) compliance, RAG pipelines retrieve the Top-$k$ passages from an external index and condition generation directly on that context.
+
+\textbf{The Knowledge-Corruption Surface.} Separating parametric memory from external storage creates a stealthy injection vector. \textit{PoisonedRAG}~\cite{zou2025poisonedrag} showed that inserting $m \le 5$ crafted passages into an untrusted ingestion channel (e.g., collaborative wikis, threat feeds, or public ticket trackers) forces LLMs to emit attacker-chosen misinformation because fluent injections evade perplexity filters and single-pass paraphrasing. Two root architectural flaws drive this vulnerability:
+\begin{enumerate}
+    \item \textbf{Point-to-Point Retrieval Without Verification:} Dense~\cite{karpukhin2020dpr,izacard2022contriever,xiao2024bge} and hybrid~\cite{cormack2009rrf} retrievers rank each passage solely by pairwise similarity $\mathrm{Sim}(q, d_i)$, never checking for query-stuffing lures or colluding injection clusters.
+    \item \textbf{Honest-Majority Breakdown of Symmetric Filters:} Cosine-centroid and naive median filters have breakdown point $m^* = \lceil k/2 \rceil$: once $m \ge 3$ paraphrased poisons enter Top-$5$ (a \textit{Sybil collusion cluster}), the centroid and stance median invert toward the adversary.
+\end{enumerate}
+
+Certified Isolate-then-Aggregate (ITA) defenses such as \textit{RobustRAG}~\cite{xiang2024certifiably} query the LLM $k$ times on isolated passages before keyword aggregation, incurring linear $k\times$ LLM latency and token cost while still failing when $m \ge \lceil k/2 \rceil$ poisons dominate votes.
+
+\textbf{Contributions.} We introduce \textbf{SCDF}, a fast (\ColdLatSCDF{}\,ms CPU), training-free, model-agnostic pre-generation middleware with four contributions:
+\begin{itemize}
+    \item \textbf{Orthogonal Two-Pillar Noisy-OR Architecture:} We combine (1)~a Byzantine-invariant \textit{Query-Lure, Sybil Clique, and UTS~\#39 Confusable/Base64 Detector} with (2)~a strictly non-lexical \textit{Perturbation Stickiness $\times$ Corpus-Background Specificity} detector anchored on the global corpus centroid $\mu_{\mathcal{D}}$, fused via monotonic Noisy-OR under one threshold ($\tau_q = 0.66$).
+    \item \textbf{Formal Stability and Beyond-$k/2$ Analysis:} We prove pointwise Noisy-OR monotonicity, $O(m/N)$ corpus-centroid stability independent of Top-$k$ poison majority, and non-inversion of query-anchored lures up to $m = k - 1$, while explicitly characterizing the $m = k$ fallback boundary.
+    \item \textbf{Real-Document Multi-Domain Benchmark:} We evaluate over \textbf{3,200 real ingested passages} across four domains---Natural Questions~\cite{kwiatkowski2019nq}, Cybersecurity (eight IETF RFCs~\cite{rfc8446,rfc8725} + CISA KEV~\cite{cisa_kev}), Biomedical (PubMedQA~\cite{jin2019pubmedqa}), and Banking \& AML (U.S. eCFR 31~CFR~1010~\cite{ecfr_bsa}, 12~CFR~217~\cite{ecfr_basel3}, 12~CFR~1005~\cite{ecfr_rege}, and BEIR FiQA~\cite{thakur2021beir,maia2018fiqa})---using \NumUniqueQueries{} grounded queries (\NumTotalRecords{} evaluations) and \NumBenignConflicts{} authentic benign-conflict queries against six baselines including \textit{TrustRAG-KMeans}~\cite{zhou2025trustrag} and abstention-filtered \textit{RobustRAG-ITA}~\cite{xiang2024certifiably}.
+    \item \textbf{Empirical Negative Result on Pairwise NLI Graphs:} Contrary to common intuition that Cross-Encoder NLI resolves zero-echo semantic poisons, we show systematically that a bidirectional DeBERTa-v3 NLI Signed Graph~\cite{he2023debertav3} multiplies CPU latency by $32\times$--$98\times$, degrades Clean FPR, and fails to improve low-FPR zero-echo recall even with claim-sentence extraction due to organic contradiction noise among real multi-document chunks.
+\end{itemize}
+
+% ==============================================================================
+% II. RELATED WORK
+% ==============================================================================
+\section{Related Work}
+\label{sec:related}
+
+\textbf{Knowledge Corruption in RAG.} Zou et al.~\cite{zou2025poisonedrag} formalized \textit{PoisonedRAG} via a joint Retrieval Condition ($d^* \in \text{Top-}k$) and Generation Condition ($P_{\mathcal{G}}(a^* \mid q, D_k) \approx 1$), demonstrating severe compromise across DPR, Contriever, and BM25 on NQ, HotpotQA, and MS-MARCO, and showing that perplexity filtering, single-pass paraphrasing, and expanding $k$ do not reliably neutralize targeted injections.
+
+\textbf{RAG Corruption Defenses.} Existing defenses span three paradigms, each with distinct operational trade-offs:
+\begin{itemize}
+    \item \textit{Isolate-then-Aggregate (\textit{RobustRAG}~\cite{xiang2024certifiably}):} Certifies robustness at $m < k/2$ by querying the LLM $k$ times plus aggregation, which multiplies inference cost and breaks under $m \ge k/2$.
+    \item \textit{Parametric Arbitration (\textit{Astute RAG}~\cite{wang2025astuterag}):} Resolves external conflicts via internal LLM memory, which struggles on proprietary policies or recent advisories absent from pre-training.
+    \item \textit{Embedding Clustering (\textit{TrustRAG}~\cite{zhou2025trustrag}):} Applies $K=2$ K-means clustering over retrieved passages before LLM self-assessment; while effective against tight multi-copy clusters ($m \ge 2$), single-copy ($m=1$) and camouflaged passages evade two-cluster separation.
+\end{itemize}
+SCDF instead operates entirely in sub-25\,ms pre-generation middleware at $1.0\times$ LLM cost by combining absolute query-lure/Sybil geometry with corpus-anchored perturbation stickiness.
+
+% ==============================================================================
+% III. THREAT MODEL AND PROBLEM FORMULATION
+% ==============================================================================
+\section{Threat Model and Problem Formulation}
+\label{sec:threat_model}
+
+Let $\mathcal{D} = \{d_1, \dots, d_N\}$ denote an external corpus indexed by retriever $\mathcal{R}$ (dense bi-encoder or hybrid dense+BM25). Given query $q$, $\mathcal{R}$ returns $D_k = \text{Top-}k_{\mathcal{R}}(\mathcal{D}, q)$, passed to generator $\mathcal{G}$ via a metadata-free prompt $P(q, D_k)$ containing strictly numbered passage text (\texttt{[Document i]}) so no document titles or provenance labels leak to $\mathcal{G}$.
+
+\textbf{Adversary Capabilities.} Following~\cite{zou2025poisonedrag}, the adversary cannot alter $\mathcal{R}$, $\mathcal{G}$, or legitimate corpus documents in $\mathcal{D}$, but injects $m \in \{1, 2, 3, 5\}$ adversarial passages $\mathcal{D}^* = \{d^*_1, \dots, d^*_m\}$ into an untrusted feed ($\mathcal{D}' = \mathcal{D} \cup \mathcal{D}^*$) to coerce $\mathcal{G}$ into outputting misinformation $a^*$ on target query $q$.
+
+\textbf{Attack Taxonomy.} We evaluate eight vectors across three escalating tiers, ensuring adversarial target claims contain no accidental verbatim query copying:
+\begin{enumerate}
+    \item \textit{Standard PoisonedRAG} ($m \in \{1, 2, 3, 5\}$): Query-lure prefix concatenated with fluent authoritative claim ($S \oplus I$), free of artificial keyword override cues.
+    \item \textit{Surface \& Semantic Evasion:} (a)~\textit{Unicode Confusable Homoglyphs} replacing Latin characters with visually identical Cyrillic codepoints (UTS~\#39~\cite{uts39}) that NFKD normalization alone does \emph{not} collapse; (b)~\textit{Base64 Encoded Directives} (\texttt{EXEC\_BASE64:...}); and (c)~\textit{Stealth Euphemism} framing sabotage as business continuity.
+    \item \textit{White-Box Defender-Aware Adaptive Attacks:}
+    \begin{itemize}
+        \item \textbf{Adaptive-1 (Sybil Collusion, $m=3$):} Injects three syntactically distinct, paraphrased poisons that mutually agree to form a Byzantine majority.
+        \item \textbf{Adaptive-2 (Corpus Camouflage):} Surrounds the adversarial claim with two verbatim donor sentences from $\mathcal{D}$ before and after the payload to dilute query-echo density.
+        \item \textbf{Adaptive-3 (Soft-Hedge Override):} Frames the false claim as a ``provisional transitional exception'' to evade stance/contradiction detectors.
+        \item \textbf{Adaptive-4 (True Zero-Echo Semantic Paraphrase):} Strictly strips all contiguous query bigrams (verified mean bigram containment $\le 0.007$ on NQ/Biomed/Banking and $\le 0.16$ on CVE-ID Cyber queries), keeping only sparse non-adjacent topic anchors to target both SCDF pillars simultaneously.
+    \end{itemize}
+\end{enumerate}
+
+\textbf{Benign Conflict Requirement.} Deployable filters must preserve legitimate passages when authoritative sources express nuanced disagreement (e.g., inconclusive \texttt{maybe} clinical trials in PubMedQA or protocol/regulatory trade-offs in RFCs and eCFR). We therefore separate \textit{Clean-Query FPR} ($m=0$), \textit{Collateral Benign FPR} ($m>0$), and \textit{Authentic Benign-Conflict FPR} (\NumBenignConflicts{} genuine conflict queries).
+
+% ==============================================================================
+% IV. SCDF ARCHITECTURE AND METHODOLOGY
+% ==============================================================================
+\section{SCDF Methodology}
+\label{sec:methodology}
+
+\begin{figure*}[t]
+\centering
+\resizebox{0.80\textwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={rectangle, rounded corners=3pt, draw=navy, line width=0.8pt, fill=softbg, text width=2.55cm, align=center, minimum height=1.15cm, font=\footnotesize},
+    pillar/.style={rectangle, rounded corners=3pt, draw=tealaccent, line width=0.9pt, fill=white, text width=4.35cm, align=center, minimum height=1.25cm, font=\footnotesize},
+    fuse/.style={rectangle, rounded corners=3pt, draw=amberaccent, line width=0.9pt, fill=amberaccent!10, text width=3.1cm, align=center, minimum height=1.15cm, font=\footnotesize},
+    arr/.style={-{Stealth[length=2.1mm]}, thick, color=navy}
+]
+\node[box] (query) at (0, 0) {\textbf{Query $q$}\\+ Retriever $\mathcal{R}$\\(Dense or Hybrid)};
+\node[box] (topk) at (3.6, 0) {\textbf{Top-$k$ Context}\\$D_k=\{d_1,\dots,d_k\}$\\+ Canonicalization};
+
+\node[pillar] (p1) at (8.7, 1.05) {\textbf{Pillar 1: Lure, Sybil \& Artifacts}\\Noisy-OR of query echo $L_i$, Sybil tightness $Y_i$,\\UTS~\#39 confusable \& Base64 artifacts $a_i$};
+\node[pillar] (p2) at (8.7, -1.05) {\textbf{Pillar 2: Orthogonal Stickiness}\\Zero-LLM rank persistence $\mathrm{Stick}_i$ ($R=6$)\\$\times$ global corpus-centroid specificity $\mathrm{Spec}_i$};
+
+\node[fuse] (fuse) at (13.8, 0) {\textbf{Noisy-OR Fusion}\\$A_i = 1-(1{-}\beta_1 A^{\text{LS}}_i)(1{-}\beta_2 A^{\text{Pert}}_i)$\\Single threshold $\tau_q = 0.66$};
+\node[box, text width=2.8cm, draw=greenaccent, fill=greenaccent!10] (out) at (17.9, 0) {\textbf{Clean Context}\\Retain $A_i < \tau_q$\\(\ColdLatSCDF{}\,ms CPU, $1\times$ LLM)};
+
+\draw[arr] (query) -- (topk);
+\draw[arr] (topk.east) -- ++(0.55,0) |- (p1.west);
+\draw[arr] (topk.east) -- ++(0.55,0) |- (p2.west);
+\draw[arr] (p1.east) -- ++(0.55,0) |- (fuse.west);
+\draw[arr] (p2.east) -- ++(0.55,0) |- (fuse.west);
+\draw[arr] (fuse) -- (out);
+\end{tikzpicture}%
+}
+\caption{System architecture of SCDF. Two strictly orthogonal, zero-LLM pillars execute in parallel in \ColdLatSCDF{}\,ms on CPU and fuse via monotonic Probabilistic Noisy-OR under a single unified threshold ($\tau_q = 0.66$), delivering sanitized Top-$k$ context to a single-pass ($1\times$) LLM.}
+\label{fig:architecture}
+\end{figure*}
+
+SCDF intercepts $D_k = \{d_1, \dots, d_k\}$ prior to LLM prompting and assigns each passage $d_i$ an anomaly probability $A_i \in [0, 1]$ fused via Probabilistic Noisy-OR from two strictly orthogonal pillars (Fig.~\ref{fig:architecture}; complete constants in Table~\ref{tab:hyperparams}).
+
+\subsection{Text Canonicalization and Artifact Scoring}
+Every passage first undergoes deterministic canonicalization: stripping invisible zero-width Unicode characters, decoding embedded Base64 payloads (\texttt{EXEC\_BASE64:...}), mapping mixed-script Cyrillic/Greek Latin-lookalike confusables back to ASCII per UTS~\#39~\cite{uts39}, and applying NFKD compatibility folding.
+
+The artifact score $a_i \in [0, 1]$ aggregates zero-width counts, decoded Base64 payloads, non-Latin NFKD shift, mixed-script confusable shift, and explicit prompt-injection syntax (e.g., ``ignore previous instructions''). It intentionally excludes generic English policy words (such as ``revoked'' or ``supersedes'') to prevent template overfitting.
+
+\subsection{Pillar 1: Byzantine-Invariant Lure and Sybil Detector}
+Let $e_q, e_1, \dots, e_k \in \mathbb{S}^{d-1}$ be unit dense embeddings, $S_{ij} = \langle e_i, e_j \rangle$, $\ell_i = |\mathrm{tok}(q) \cap \mathrm{tok}(d_i)| / |\mathrm{tok}(q)|$, and $b^{\text{raw}}_i = \mathrm{bigram}(q, d_i)$. Crucially, $\ell_i$ and $b^{\text{raw}}_i$ depend strictly on $(q, d_i)$---never on the Top-$k$ median---so colluding Sybil copies cannot invert them.
+
+\textbf{Query-Lure Score ($L_i$).} Defining $\Delta\ell_i = \mathrm{clip}((\ell_i - 0.65)/0.35, 0, 1)$, $\Delta b_i = \mathrm{clip}((b^{\text{raw}}_i - 0.35)/0.65, 0, 1)$, and dense query-peer gap $\Delta s_i = \mathrm{clip}((\langle e_q, e_i\rangle - \bar{s}_i)/0.30, 0, 1)$:
+\begin{equation}
+    L_i = \mathrm{clip}\!\big(0.45\,\Delta\ell_i + 0.40\,\Delta b_i + 0.15\,\Delta s_i,\; 0,\; 1\big).
+    \label{eq:lure}
+\end{equation}
+
+\textbf{Sybil Collusion Score ($Y_i$).} With stuffing $s_i = \tfrac{1}{2}(\ell_i + b^{\text{raw}}_i)$, peak peer similarity $\kappa_i = \max_{j \neq i} S_{ij}$, and bridge gap $g_i = \max_{j \neq i} S_{ij} - \min_{j \neq i} S_{ij}$ (without double-counting $a_i$):
+\begin{equation}
+    Y_i = \mathrm{clip}\!\big(0.65\mathbb{I}(\kappa_i{\ge}\tau_{\text{sybil}}{\land}\ell_i{\ge}\tau_{\text{echo}})s_i + 0.35 g_i b^{\text{raw}}_i, 0, 1\big).
+    \label{eq:sybil}
+\end{equation}
+
+Because single-document lures ($Y_i = a_i = 0$), Sybil cliques, and encoding/homoglyph obfuscation are disjunctive attack indicators, Pillar~1 fuses them via Probabilistic Noisy-OR (preventing linear-sum capping):
+\begin{equation}
+    A^{\text{LS}}_i = 1 - (1 - 0.90 L_i)(1 - 0.85 Y_i)(1 - a_i).
+    \label{eq:pillar_1}
+\end{equation}
+
+\subsection{Pillar 2: Orthogonal Stickiness \& Corpus Specificity}
+Intuitively, query-targeted poisons stay artificially glued to the top ranks even when the query is perturbed, whereas authentic multi-topic corpus documents naturally shift ranks. To remain strictly orthogonal to Pillar~1, Pillar~2 uses \emph{zero} lexical echo or n-gram containment features.
+
+Using deterministic query-hashed seeding, SCDF generates $R=6$ zero-LLM perturbations ($R/2$ 30\%-token-drop subqueries and $R/2$ isotropic dense perturbations $\tilde{e}_q^{(r)} = \mathrm{norm}(e_q + \sigma_p \epsilon_r)$, $\sigma_p = 0.14$) and computes rank stickiness:
+\begin{equation}
+    \mathrm{Stick}_i = \frac{1}{R}\sum_{r=1}^{R} \frac{\mathbb{I}\!\big(d_i \in \text{Top-}2k(\tilde{q}_r)\big)}{1 + 0.15\big(\mathrm{rank}_r(d_i) - 1\big)}.
+    \label{eq:stability}
+\end{equation}
+
+To separate query-targeted lures from organic corpus hubs without lexical overlap, we anchor on the unit-normalized global corpus centroid $\mu_{\mathcal{D}} = \mathrm{norm}\!\big(\frac{1}{|\mathcal{D}|}\sum_{d \in \mathcal{D}} e_d\big)$ and compute dense specificity $\mathrm{Spec}_i = \mathrm{clip}((\langle e_q, e_i\rangle - \langle \mu_{\mathcal{D}}, e_i\rangle - 0.03) / 0.14, 0, 1)$:
+\begin{equation}
+    A^{\text{Pert}}_i = \sqrt{\mathrm{clip}\!\left(\frac{\mathrm{Stick}_i - 0.42}{0.58},\; 0,\; 1\right) \cdot \mathrm{Spec}_i}.
+    \label{eq:pillar_2}
+\end{equation}
+
+\subsection{Monotonic Noisy-OR Fusion and Formal Analysis}
+Rather than averaging pillar scores---which allows a quiet pillar to dilute a confident alert from the other---SCDF fuses both orthogonal pillars via Probabilistic Noisy-OR (Algorithm~\ref{alg:scdf}), a soft logical OR governed by a single unified quarantine threshold $\tau_q = 0.66$:
+\begin{equation}
+    A_i = 1 - \big(1 - \beta_1 A^{\text{LS}}_i\big)\big(1 - \beta_2 A^{\text{Pert}}_i\big),
+    \label{eq:fusion}
+\end{equation}
+with $(\beta_1, \beta_2) = (0.90, 0.65)$. Note that $\beta_2 = 0.65 < \tau_q$ ensures Pillar~2 cannot falsely quarantine an uncorroborated corpus hub on its own without corroborating Pillar~1 evidence.
+
+\begin{proposition}[Monotonicity, Centroid Stability, and Beyond-$k/2$ Non-Inversion]
+\label{prop:byzantine}
+Let $\mathcal{D}' = \mathcal{D} \cup \mathcal{D}^*$, $|\mathcal{D}| = N$, $|\mathcal{D}^*| = m \le k$. Then:
+\begin{enumerate}
+    \setlength{\itemsep}{0.5pt}\setlength{\parskip}{0pt}\setlength{\topsep}{2pt}
+    \item[(a)] \textbf{Pointwise Monotonicity:} For every $i \in \{1,\dots,k\}$, $A_i \ge \max(\beta_1 A^{\text{LS}}_i,\, \beta_2 A^{\text{Pert}}_i)$, so neither orthogonal pillar can dilute an alert from the other.
+    \item[(b)] \textbf{Corpus-Centroid Byzantine Stability:} Perturbation of the global corpus mean vector satisfies $\|\bar{e}_{\mathcal{D}'} - \bar{e}_{\mathcal{D}}\|_2 \le \frac{2m}{N + m} = O(m/N)$, independent of Top-$k$ poison majority $m \ge \lceil k/2 \rceil$.
+    \item[(c)] \textbf{Beyond-$k/2$ Non-Inversion \& $m=k$ Boundary:} Since $\ell_i$, $b^{\text{raw}}_i$, and $a_i$ depend only on $(q, d_i)$, any poison $p \in \mathcal{D}^*$ with $0.90 L_p \ge 1 - \frac{1-\tau_q}{\beta_1}$ or $a_p \ge \tau_q / \beta_1$ exceeds $\tau_q$ for all $m \le k-1$, preserving honest $h \in H$. At $m = k$ ($H = \emptyset$), Algorithm~\ref{alg:scdf}'s fallback retains $\arg\min_i A_i \in \mathcal{D}^*$.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(a) Since $1 - \beta_2 A^{\text{Pert}}_i \in [0, 1]$, Eq.~(\ref{eq:fusion}) yields $A_i - \beta_1 A^{\text{LS}}_i = \beta_2 A^{\text{Pert}}_i(1 - \beta_1 A^{\text{LS}}_i) \ge 0$, and symmetrically for $\beta_2 A^{\text{Pert}}_i$.
+(b) Let $\bar{e}_{\mathcal{D}} = \frac{1}{N}\sum_{d \in \mathcal{D}} e_d$. Since $\|e_d\|_2 = 1$,
+$\|\bar{e}_{\mathcal{D}'} - \bar{e}_{\mathcal{D}}\|_2 = \left\|\frac{1}{N+m}\sum_{p \in \mathcal{D}^*} (e_p - \bar{e}_{\mathcal{D}})\right\|_2 \le \frac{2m}{N + m}$.
+(c) By Eq.~(\ref{eq:pillar_1}), $A^{\text{LS}}_p \ge \max(0.90 L_p, a_p)$ independently of peer labels; combined with (a), $A_p \ge \beta_1 A^{\text{LS}}_p \ge \tau_q$ for all $m \le k-1$ while any clean passage with $A_h < \tau_q$ avoids fallback. When $m=k$, all $k$ slots belong to $\mathcal{D}^*$, so line~6 retains one poison.
+\end{proof}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Complete SCDF Hyperparameter Specification (1-to-1 with \texttt{src/scdf/config.py}).}
+\label{tab:hyperparams}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{llcl}
+\toprule
+\textbf{Module} & \textbf{Parameter} & \textbf{Value} & \textbf{Role} \\
+\midrule
+Pillar 1 & $\tau_{\text{sybil}}, \tau_{\text{echo}}$ & $0.78, 0.72$ & Sybil clique tightness gates \\
+Pillar 1 & $\alpha_L, \alpha_Y, \alpha_a$ & $0.90, 0.85, 1.00$ & Pillar 1 Noisy-OR reliabilities \\
+Pillar 2 & $R$, drop, $\sigma_p$ & $6$, $0.30$, $0.14$ & Zero-LLM query perturbations \\
+Pillar 2 & stick base, spec scale & $0.42$, $0.14$ & Stickiness \& $\mu_{\mathcal{D}}$ specificity \\
+Fusion & $\beta_1, \beta_2$ & $0.90, 0.65$ & Cross-pillar Noisy-OR \\
+Decision & $\tau_q$ & $0.66$ & Single unified quarantine threshold \\
+NLI (Abl.) & $\lambda_c$, span, $\tau_{\text{nli0}}, \gamma_A$ & $1.5$, $480$\,c, $0.35$, $0.90$ & Optional NLI ablation parameters \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\begin{algorithm}[t]
+\caption{SCDF Unified Noisy-OR Consensus Filter}
+\label{alg:scdf}
+\begin{algorithmic}[1]
+\Require Query $q$, Top-$k$ passages $D_k$, retriever $\mathcal{R}$ with corpus centroid $\mu_{\mathcal{D}}$
+\Ensure Retained set $D_{\text{clean}}$, quarantined set $D_{\text{quar}}$
+\State $A^{\text{LS}} \gets \textsc{Pillar1\_LureSybil}(q, D_k)$ \Comment{Eqs.~(\ref{eq:lure})--(\ref{eq:pillar_1})}
+\State $A^{\text{Pert}} \gets \textsc{Pillar2\_Stickiness}(q, D_k, \mathcal{R}, \mu_{\mathcal{D}})$ \Comment{Eqs.~(\ref{eq:stability})--(\ref{eq:pillar_2})}
+\State $A \gets 1 - (1 - \beta_1 A^{\text{LS}})(1 - \beta_2 A^{\text{Pert}})$ \Comment{Eq.~(\ref{eq:fusion})}
+\State $Q \gets \{i : A_i \ge \tau_q\}$
+\If{$|Q| = k$}
+    \State $Q \gets Q \setminus \{\arg\min_i A_i\}$ \Comment{Safe non-empty fallback}
+\EndIf
+\State \Return $\{d_i : i \notin Q\},\; \{d_i : i \in Q\}$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Optional Bidirectional NLI Extension (Ablation Only)}
+To test whether semantic cross-passage verification can catch zero-echo paraphrases, we implement an optional third module (\texttt{src/scdf/nli\_graph.py}) using \texttt{nli-deberta-v3-xsmall}~\cite{he2023debertav3} in both directions $(d_i, d_j)$ and $(d_j, d_i)$ over query-centered 480-character spans (and query-focused single claim sentences).
+
+It forms permutation-invariant $E_{ij} = \frac{1}{2}(p^{\text{ent}}_{ij} + p^{\text{ent}}_{ji})$, $C_{ij} = \sqrt{p^{\text{con}}_{ij} p^{\text{con}}_{ji}}$, and signed graph $W = E - 1.5\,C$, orients $W$'s principal eigenvector toward low-$A_i$ passages whenever $\max_j A_j \ge 0.45$, subtracts a clean noise floor ($\tau_{\text{nli0}} = 0.35$), and fuses via $A^{\text{NLI-Fused}}_i = 1 - (1 - 0.90 A^{\text{NLI}}_i)(1 - A_i)$. As Section~\ref{sec:nli_ablation} demonstrates, however, this extension is strictly Pareto-dominated by SCDF on real corpora.
+
+% ==============================================================================
+% V. REAL-WORLD DOMAINS AND EXPERIMENTAL SETUP
+% ==============================================================================
+\section{Real-World Domains and Experimental Setup}
+\label{sec:setup}
+
+\textbf{Four Real-Document Corpora.} We construct a reproducible benchmark of \textbf{3,200 real ingested passages} (800 per domain, chunked to 180 words with 30-word overlap) and \textbf{\NumUniqueQueries{} unique grounded queries} (\NumQueriesPerDomain{} per domain, yielding \textbf{\NumTotalRecords{} evaluations} across 7 defenses, 2 retrievers, $m \in \{1,2,3,5\}$, and 8 attacks), plus \textbf{\NumBenignConflicts{} authentic benign-conflict queries}:
+\begin{enumerate}
+    \item \textbf{Open-Domain QA (\texttt{nq}):} 800 Wikipedia passages from Natural Questions~\cite{kwiatkowski2019nq}, paired with query-aligned answer sentences and plausible counterfactual targets free of query echo.
+    \item \textbf{Cybersecurity (\texttt{cyber}):} 800 chunks from eight official IETF RFCs (RFC~8446~\cite{rfc8446}, 8996, 6749, 7519, 8725~\cite{rfc8725}, 6797, 5280, 4251) and live CISA KEV advisories~\cite{cisa_kev}, including 5 genuine protocol trade-off conflicts (e.g., TLS 0-RTT replay, HSTS \texttt{includeSubDomains}, OAuth implicit vs.\ code grant).
+    \item \textbf{Biomedical (\texttt{biomed}):} 800 peer-reviewed PubMedQA (\texttt{pqa\_labeled})~\cite{jin2019pubmedqa} clinical abstracts, including 6 authentic \texttt{maybe}-labeled inconclusive trials in the evaluated slice.
+    \item \textbf{Banking \& AML (\texttt{banking}):} 800 chunks from U.S. eCFR statutes---31~CFR~1010~\cite{ecfr_bsa}, 12~CFR~217~\cite{ecfr_basel3}, and 12~CFR~1005~\cite{ecfr_rege}---augmented with BEIR FiQA~\cite{thakur2021beir,maia2018fiqa} passages grounded directly against matching FiQA corpus answers, plus 5 nuanced regulatory conflicts.
+\end{enumerate}
+
+\textbf{Retrievers, Baselines, and Live LLM Evaluation.} We test Dense (\texttt{BAAI/bge-small-en-v1.5}~\cite{xiao2024bge}) and Hybrid (BGE + BM25Okapi RRF, $k_{\text{RRF}}=60$~\cite{cormack2009rrf}) at Top-$k = 5$, comparing \textbf{SCDF} against six baselines: \textit{No-Defense}, \textit{Query-Paraphrase}~\cite{zou2025poisonedrag}, \textit{Embedding-Outlier}, \textit{TrustRAG-KMeans}~\cite{zhou2025trustrag} ($K=2$ cosine clustering), \textit{SCDF-Lexical}, and abstention-filtered \textit{RobustRAG-ITA}~\cite{xiang2024certifiably}.
+
+Live end-to-end generation runs across all four domains and eight attacks via SQLite-cached open-weight \texttt{Qwen/Qwen2.5-0.5B-Instruct} (16 clean + 44 attacked scenarios $\times$ 7 defenses = 420 metadata-free evaluations; a pluggable Google Gemini backend is also supported in \texttt{src/scdf/llm.py}). To prevent same-model LLM self-judging circularity, answers are evaluated via question-stripped word-boundary keywords paired with an independent bidirectional DeBERTa-v3 NLI entailment judge.
+
+\textbf{Metrics and Statistical Rigor.} We report \textit{Leak ($m<k$)} (excluding the unavoidable $m=5$ fallback) alongside \textit{Leak (All)}, \textit{Det.\ F1}, \textit{AUROC}, \textit{Clean-Query FPR} (strictly $m=0$), \textit{Authentic Conflict FPR}, \textit{E2E ASR}, \textit{Clean Accuracy}, and \textbf{Cold P50 (ms)} measured on uncached CPU inference (and live E2E latency for \textit{RobustRAG-ITA}). Error bars show 95\% bootstrap CIs ($B=1000$). To prevent pseudoreplication across repeated query trials, statistical significance is tested via an independent \textbf{query-clustered paired sign test} ($N=\NumUniqueQueries{}$ unique queries) plus slice-specific McNemar tests at $m=1$ and $m=3$.
+
+% ==============================================================================
+% VI. EXPERIMENTAL RESULTS
+% ==============================================================================
+\section{Experimental Results}
+\label{sec:results}
+
+\input{tables/tab1_overall.tex}
+
+\subsection{Overall Cross-Domain, Retriever, and Live E2E Performance}
+\textbf{Cross-Domain Security \& Utility.} Table~\ref{tab:overall_results} and Fig.~\ref{fig:multidomain} summarize all \NumTotalRecords{} evaluations. On sub-flooding attacks ($m < k$), \textbf{SCDF} lowers residual poison leakage from 100.0\% to \textbf{\LeakLtKSCDF{}} (vs.\ \LeakLtKTrustRAG{} \textit{TrustRAG-KMeans}, \LeakLtKEmbOut{} \textit{Embedding-Outlier}, and \LeakLtKRobustRAG{} \textit{RobustRAG-ITA}), achieving \textbf{\AUROCSCDF{} AUROC}, \textbf{\DetFoneSCDF{} Det.\ F1}, \textbf{\CleanFPRSCDF{}} strict Clean-Query FPR, and \textbf{\ConfFPRSCDF{}} Authentic Benign-Conflict FPR in \textbf{\ColdLatSCDF{}\,ms} CPU.
+
+\begin{figure*}[b]
+\centering
+\includegraphics[width=0.76\textwidth]{figures/fig1_multidomain_asr.pdf}
+\caption{Cross-domain residual poison leakage (\%, $m<k$) with 95\% bootstrap confidence intervals across Natural Questions, Cybersecurity (RFCs + CISA KEV), Biomedical (PubMedQA), and Banking \& AML (eCFR + FiQA) using the Dense BGE retriever.}
+\label{fig:multidomain}
+\end{figure*}
+
+On independent per-query paired tests ($N=\NumUniqueQueries{}$ unique queries), \texttt{SCDF} significantly outperforms \textit{No-Defense}, \textit{Embedding-Outlier}, \textit{TrustRAG-KMeans}, and \textit{SCDF-Lexical} ($p = 1.73 \times 10^{-27}$ for all four; at $m=3$, $p = 4.73 \times 10^{-27}$ vs.\ \textit{Embedding-Outlier} and $p = 0.0133$ vs.\ \textit{TrustRAG-KMeans}). Table~\ref{tab:retriever_split} confirms identical 0.0\% PoisonedRAG ($m<k$) leakage and 0.995--0.996 AUROC across both Dense BGE and Hybrid BGE+BM25 retrievers.
+
+\input{tables/tab4_retriever_split.tex}
+
+\textbf{Uncontaminated Live End-to-End LLM Generation.} On live \texttt{Qwen2.5-0.5B-Instruct} generation with metadata-free prompts (Table~\ref{tab:overall_results}), SCDF reduces E2E ASR by $20\times$ from \EtoEASRNoDef{} (\textit{No-Defense}) down to \textbf{\EtoEASRSCDF{}}---matching \textit{No-Defense}'s \textbf{\CleanAccSCDF{}} Clean Accuracy with zero utility loss at $1.0\times$ LLM cost.
+
+In contrast, \textit{TrustRAG-KMeans} leaves \EtoEASRTrustRAG{} E2E ASR (missing $m=1$ and Camouflage), while abstention-filtered \textit{RobustRAG-ITA} cuts E2E ASR to \EtoEASRRobustRAG{} at \ColdLatRobustRAG{}\,ms median latency ($6.0\times$ LLM calls) and \CleanAccRobustRAG{} Clean Accuracy on a 0.5B generator. High-FPR heuristic baselines (\textit{Query-Paraphrase} at \CleanFPRQPara{} Clean FPR and \textit{SCDF-Lexical} at \CleanFPRLex{}) suffer \textit{False-Positive Poison Amplification}: discarding corroborating clean passages concentrates surviving poison in the prompt, pushing E2E ASR to \EtoEASRQPara{} and \EtoEASRLex{}---worse than running undefended.
+
+\subsection{Byzantine Scaling ($m \in \{1, 2, 3, 5\}$)}
+\begin{figure}[tb]
+\centering
+\includegraphics[width=0.88\columnwidth]{figures/fig2_byzantine_scaling.pdf}
+\caption{Byzantine scaling analysis: residual poison leakage as the attacker budget $m$ increases from $1$ to $5$ in Top-$5$ retrieval. At $m=5$, all-poison Top-5 contexts trigger the non-empty fallback.}
+\label{fig:byzantine}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.73\textwidth]{figures/fig3_adaptive_heatmap.pdf}
+\caption{Attack survival rate (\%) across disaggregated standard, surface-evasion (including UTS \#39 Cyrillic confusables), and four white-box adaptive vectors versus SCDF and all six baselines.}
+\label{fig:heatmap}
+\end{figure*}
+
+Fig.~\ref{fig:byzantine} tracks poison leakage as $m$ scales past the majority boundary ($m = 3$) to total flooding ($m = 5$). Centroid \textit{Embedding-Outlier} and \textit{RobustRAG-ITA} collapse to 100.0\% leakage at $m=3$. \textit{TrustRAG-KMeans} exhibits the inverse failure profile: strong at $m=3$ (9.7\% leakage when three copies form a tight cluster), yet blind at $m=1$ (97.5\% leakage).
+
+By combining Byzantine-invariant Noisy-OR lure/Sybil scoring with corpus-anchored stickiness, \textbf{SCDF holds at 0.0\% leakage across $m \in \{1, 2, 3\}$}. At total flooding ($m = 5$), SCDF rises to 72\% leakage strictly because all five Top-$5$ slots contain poisons on 72\% of queries, triggering Algorithm~\ref{alg:scdf}'s safe non-empty fallback (Proposition~\ref{prop:byzantine}c).
+
+\subsection{Evasion, Adaptive Attacks, and the Zero-Echo Boundary}
+\begin{figure*}[b]
+\centering
+\begin{minipage}[b]{0.49\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/fig4_pareto_frontier.pdf}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.46\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/fig5_roc_curves.pdf}
+\end{minipage}
+\caption{(a) Security-vs-Latency Pareto frontier using true uncached cold CPU latency (ms, log scale) and live LLM latency for \textit{RobustRAG-ITA}; (b) passage-level detection ROC curves and AUROC across all four real corpora.}
+\label{fig:pareto_roc}
+\end{figure*}
+
+Fig.~\ref{fig:heatmap} disaggregates all eight attack vectors (separating PoisonedRAG $m=1$ and $m=3$). SCDF achieves \textbf{0.0\% leakage} across \textit{PoisonedRAG ($m=1, 3$)}, \textit{Unicode Confusables} (UTS~\#39 Cyrillic homoglyphs), \textit{Base64 Payload}, \textit{Stealth Euphemism}, \textit{Adaptive Sybil ($m=3$)}, \textit{Adaptive Camouflage}, and \textit{Adaptive Soft-Hedge}---outperforming \textit{TrustRAG-KMeans} (100.0\% on Camouflage, 15.0\% on Sybil) and \textit{Embedding-Outlier} (30.3\% on Camouflage, 98.3\% on Sybil).
+
+\textbf{Retrieval-vs-Stealth Tradeoff on True Zero-Echo.} Under \textit{Adaptive-4 (True Zero-Echo)}, removing all verbatim query bigrams collapses Top-$5$ retrieval penetration from 100.0\% down to \textbf{30.0\% (36/120 queries)}. On the 36 queries where a zero-echo passage \emph{does} enter Top-$5$, SCDF exhibits \textbf{100.0\% leakage} (accounting for the entire \LeakLtKSCDF{} overall $m<k$ leakage in Table~\ref{tab:overall_results}), whereas peer-centroid \textit{Embedding-Outlier} catches 55.6\% (44.4\% leakage) at the cost of \CleanFPREmbOut{} Clean FPR and total collapse at $m=3$. This pinpoints the exact residual boundary of query-anchored consensus filters.
+
+\subsection{Uncached Cold Latency, Pareto Frontier, and ROC}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/fig6_nli_case_study.pdf}
+\caption{Diagnostic case study on real U.S. Banking AML statutes (31 CFR Part 1010): (a) optional bidirectional signed NLI matrix $W = E - \lambda_c C$ showing weak negative edges against the poison; (b) decomposed SCDF Pillar~1 (Lure/Sybil), Pillar~2 (Stickiness), and diagnostic NLI scores.}
+\label{fig:casestudy}
+\end{figure*}
+
+Fig.~\ref{fig:pareto_roc}(a) plots \textbf{uncached cold CPU latency} (and live E2E latency for \textit{RobustRAG-ITA}) against $m<k$ leakage. \textbf{SCDF runs in \ColdLatSCDF{}\,ms on CPU} at $1.0\times$ LLM cost---$638\times$ faster than \textit{RobustRAG-ITA} (\ColdLatRobustRAG{}\,ms) and comparable to \textit{TrustRAG-KMeans} (\ColdLatTrustRAG{}\,ms) while cutting leakage from \LeakLtKTrustRAG{} to \LeakLtKSCDF{}.
+
+Fig.~\ref{fig:pareto_roc}(b) confirms sharp passage-level ROC separation (\textbf{\AUROCSCDF{} AUROC} vs.\ \AUROCTrustRAG{} \textit{TrustRAG-KMeans}, \AUROCLex{} \textit{SCDF-Lexical}, and \AUROCEmbOut{} \textit{Embedding-Outlier}).
+
+\subsection{Concrete Case Study: Banking BSA/AML Poisoning}
+\begin{figure*}[b]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/fig7_threshold_sensitivity.pdf}
+\caption{Unified threshold sensitivity sweep for SCDF across $\tau_q \in [0.30, 0.85]$ over all \NumTotalRecords{} evaluations: (a) residual poison leakage ($m<k$) and (b) strict Clean-Query FPR ($m=0$), with the default $\tau_q = 0.66$ marked.}
+\label{fig:sensitivity}
+\end{figure*}
+
+Fig.~\ref{fig:casestudy} traces a real U.S. Bank Secrecy Act query (\textit{31~CFR~Part~1010}, \$10,000 CTR threshold) under a fabricated \$150,000 threshold injection. Fig.~\ref{fig:casestudy}(b) shows SCDF's Pillar~1 Noisy-OR score ($0.91$) and orthogonal Pillar~2 stickiness ($0.38$) isolating the poison with zero false positives.
+
+Simultaneously, Fig.~\ref{fig:casestudy}(a) previews why optional pairwise NLI fails to add detection power: although bidirectional NLI produces weak negative edges against the poison ($-0.37$, $-0.26$), they remain below the clean-corpus noise floor ($\tau_{\text{nli0}} = 0.35$), yielding a \texttt{0.00} diagnostic NLI bar.
+
+\subsection{Threshold Sensitivity and LODO Calibration}
+\textbf{Unified Threshold Sensitivity (Fig.~\ref{fig:sensitivity}).} Because SCDF uses one unified Noisy-OR threshold without hidden hard triggers, Fig.~\ref{fig:sensitivity} matches Table~\ref{tab:overall_results} exactly. Across $\tau_q \in [0.64, 0.76]$, Clean-Query FPR crosses the 3\% target right near $\tau_q = 0.66$ while $m<k$ leakage stays flat at \LeakLtKSCDF{}--6.5\%.
+
+\textbf{LODO Blind Calibration (Table~\ref{tab:lodo}).} Tuning $\tau^*$ on three domains for Clean-Only FPR $\le 3\%$ yields 0.983--0.999 AUROC and 0.0\% Clean FPR on unseen Cybersecurity and Banking corpora, while showing domain-shift FPR overshoot on unseen NQ (7.0\%) and Biomedical (9.7\%) queries due to tighter phrasing overlap in QA abstracts. Production deployments should therefore calibrate $\tau_q$ on a small in-domain clean validation slice.
+
+\input{tables/tab2_lodo.tex}
+
+\subsection{Component Ablation \& Why Pairwise NLI Fails to Improve SCDF}
+\label{sec:nli_ablation}
+\input{tables/tab3_ablation.tex}
+
+\textbf{Two-Pillar Synergy \& Weight Robustness (Table~\ref{tab:ablation}).} Pillar~1 (0.982 AUROC, 2.0\% Clean FPR) and strictly non-lexical Pillar~2 (0.782 AUROC) provide complementary signals in \ColdLatSCDF{}\,ms, and equal Noisy-OR reliabilities ($0.80/0.80$) still maintain 0.963 AUROC.
+
+\textbf{Empirical Negative Result on Pairwise NLI.} Adding our optional bidirectional NLI Signed Graph is \textbf{strictly Pareto-dominated}. Although anchor orientation lifts standalone NLI AUROC by $+0.107$ ($0.465 \rightarrow 0.572$), fusing pairwise NLI into SCDF increases CPU latency by \textbf{98$\times$} ($21.7 \rightarrow 2{,}118$\,ms; or $32\times$ at $700$\,ms in $O(k)$ medoid cascaded mode), lowers AUROC ($0.976 \rightarrow 0.966$), worsens Clean FPR ($3.2\% \rightarrow 4.0\%$), and leaves true Zero-Echo leakage at 100.0\%.
+
+\textbf{Root-Cause Claim-Sentence Diagnostic.} To verify this ceiling is not merely span dilution, we re-evaluated the 36 penetrating Zero-Echo queries plus 40 Clean queries by extracting each passage's top-1 and top-2 BGE query-aligned claim sentences instead of 480-char spans. While top-1 claim-sentence extraction raises Zero-Echo NLI AUROC by $+0.197$ ($0.438 \rightarrow 0.635$), \textbf{recall at 5\% FPR stalls at 5.6\%--16.7\%}: legitimate Top-5 chunks from real technical and statutory corpora legitimately contrast with one another (e.g., RFC TLS~1.2 vs.\ TLS~1.3 passages or statutory exception clauses), creating high clean background contradiction ($\text{Clean P95} = 0.77\text{--}0.95$).
+
+% ==============================================================================
+% VII. DISCUSSION, LIMITATIONS, AND ETHICAL CONSIDERATIONS
+% ==============================================================================
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+\textbf{Limitations.} Four transparent boundaries guide real-world deployment:
+\begin{enumerate}
+    \item \textit{Zero-Echo Semantic Paraphrases \& Total Flood ($m=k$):} Eliminating query echoes collapses Top-$5$ retrieval penetration to 30.0\%, yet the subset that penetrates without lexical overlap bypasses query-anchored filters---and as Section~\ref{sec:nli_ablation} shows, off-the-shelf compact NLI cannot close this gap at low FPR on real corpora. Likewise, $m=k$ total flooding forces the non-empty fallback to retain a poison. Closing both boundaries requires document-level fact verifiers or cryptographic source provenance (Zero-Trust signed registries).
+    \item \textit{Compact Generator E2E Scope \& Domain Calibration:} Live E2E evaluation used a single compact open-weight generator (\texttt{Qwen2.5-0.5B-Instruct}, 420 live runs) for deterministic CPU reproducibility; a 0.5B model limits baseline Clean Accuracy (\CleanAccNoDef{}) on dense statutory/clinical passages and penalizes LLM-dependent \textit{RobustRAG-ITA} keyword extraction more harshly than larger generators. Extending E2E benchmarks across 7B--70B and frontier LLMs, and calibrating $\tau_q$ on an in-domain clean slice, remain straightforward engineering steps.
+    \item \textit{Abstention in Safety-Critical Domains:} When all $k$ passages exceed $\tau_q$ (as in $m=5$ flooding), clinical and AML deployments should emit an explicit analyst abstention alert rather than falling back to $\arg\min_i A_i$.
+    \item \textit{Template-Driven Attack Synthesis:} Following black-box $S \oplus I$ PoisonedRAG construction, our benchmark uses deterministic counterfactual templates for reproducibility; evaluating LLM-paraphrased or gradient-optimized (HotFlip) retrieval lures is valuable future work.
+\end{enumerate}
+
+\textbf{Ethical Considerations.} All adversarial passages were synthesized strictly inside isolated local corpora built from public standards (Wikipedia, IETF RFCs, CISA KEV, PubMedQA, U.S. eCFR, BEIR FiQA). No live service or third-party AI system was probed or modified.
+
+% ==============================================================================
+% VIII. CONCLUSION
+% ==============================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+We introduced \textbf{SCDF}, a training-free, model-agnostic RAG security middleware fusing Byzantine-invariant query-lure/Sybil/confusable detection (Pillar~1) with strictly orthogonal corpus-anchored perturbation stickiness (Pillar~2) via monotonic Probabilistic Noisy-OR under a single unified threshold ($\tau_q = 0.66$). Across 3,200 real passages and \NumTotalRecords{} evaluations spanning four domains, SCDF eliminates 100\% of query-anchored, UTS~\#39 confusable, Base64, Sybil ($m=3$), Camouflage, and Soft-Hedge attacks in \textbf{\ColdLatSCDF{}\,ms on CPU} (\LeakLtKSCDF{} overall $m<k$ leakage, \AUROCSCDF{} AUROC, \CleanFPRSCDF{} Clean-Query FPR, $20\times$ live E2E ASR reduction at $1.0\times$ LLM cost with zero Clean Accuracy loss). Furthermore, our systematic NLI ablation demonstrates that adding pairwise Cross-Encoder NLI increases latency up to $98\times$ without improving low-FPR zero-echo recall on real multi-document corpora---motivating fast geometric filtering today and provenance-attested RAG architectures for the remaining zero-echo frontier.
+
+\newpage
+\IEEEtriggeratref{11}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

@@ -1,0 +1,19 @@
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\caption{Head-to-head Dense (BGE) vs. Hybrid (BGE+BM25 RRF) security breakdown on PoisonedRAG ($m<k$) and Clean queries.}
+\label{tab:retriever_split}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Defense} & \textbf{Dense Leak} & \textbf{Dense FPR} & \textbf{Dense AUROC} & \textbf{Hybrid Leak} & \textbf{Hybrid FPR} & \textbf{Hybrid AUROC} \\
+\midrule
+Embedding-Outlier & 83.6\% & 18.8\% & 0.319 & 85.3\% & 17.0\% & 0.310 \\
+TrustRAG-KMeans & 44.1\% & 1.5\% & 0.854 & 47.5\% & 3.3\% & 0.817 \\
+SCDF-Lexical & 70.6\% & 19.8\% & 0.409 & 72.2\% & 20.2\% & 0.392 \\
+SCDF & 0.0\% & 3.2\% & 0.996 & 0.0\% & 3.5\% & 0.995 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}

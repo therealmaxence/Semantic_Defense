@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scdf-rag-defense"
+version = "2.0.0"
+description = "SCDF: Semantic Consensus & Outlier Discrepancy Filter for Securing RAG Pipelines"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26.0",
+    "scikit-learn>=1.4.0",
+    "rank-bm25>=0.2.2",
+    "sentence-transformers>=3.0.0",
+    "datasets>=2.20.0",
+    "matplotlib>=3.8.0",
+    "google-genai>=1.0.0",
+    "rich>=13.7.0",
+    "pytest>=8.0.0",
+    "nbformat>=5.10.0",
+    "ipykernel>=6.29.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
