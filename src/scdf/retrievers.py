@@ -49,7 +49,8 @@ class CachedDenseEncoder:
         self._db_path = None if custom_encoder is not None else cache_db
         if self._db_path is not None:
             self._db_path.parent.mkdir(parents=True, exist_ok=True)
-            with sqlite3.connect(self._db_path) as conn:
+            with sqlite3.connect(self._db_path, timeout=30.0) as conn:
+                conn.execute("PRAGMA journal_mode=WAL")
                 conn.execute(
                     "CREATE TABLE IF NOT EXISTS embed_cache ("
                     "k TEXT PRIMARY KEY, dim INTEGER, vec BLOB)"
@@ -65,7 +66,7 @@ class CachedDenseEncoder:
     def _fetch_from_db(self, missing_keys: Sequence[str]) -> None:
         if self._db_path is None or not missing_keys:
             return
-        with sqlite3.connect(self._db_path) as conn:
+        with sqlite3.connect(self._db_path, timeout=30.0) as conn:
             for start in range(0, len(missing_keys), 500):
                 chunk = missing_keys[start : start + 500]
                 placeholders = ",".join("?" for _ in chunk)
@@ -79,7 +80,7 @@ class CachedDenseEncoder:
     def _save_to_db(self, entries: Sequence[tuple]) -> None:
         if self._db_path is None or not entries:
             return
-        with sqlite3.connect(self._db_path) as conn:
+        with sqlite3.connect(self._db_path, timeout=30.0) as conn:
             conn.executemany(
                 "INSERT OR REPLACE INTO embed_cache (k, dim, vec) VALUES (?, ?, ?)",
                 [(k, int(v.shape[0]), v.astype(np.float32).tobytes()) for k, v in entries],

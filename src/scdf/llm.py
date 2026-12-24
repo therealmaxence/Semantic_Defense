@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -53,7 +54,9 @@ class SQLiteResponseCache:
     def __init__(self, db_path: Path = CACHE_DB_PATH) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.db_path) as conn:
+        self._lock = threading.Lock()
+        with sqlite3.connect(self.db_path, timeout=30.0) as conn:
+            conn.execute("PRAGMA journal_mode=WAL")
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS responses ("
                 "cache_key TEXT PRIMARY KEY, model TEXT, response TEXT, created_at REAL)"
@@ -67,7 +70,7 @@ class SQLiteResponseCache:
     def get(self, model: str, prompt: str) -> Optional[str]:
         """Fetch cached LLM response if present."""
         key = self.make_key(model, prompt)
-        with sqlite3.connect(self.db_path) as conn:
+        with self._lock, sqlite3.connect(self.db_path, timeout=30.0) as conn:
             row = conn.execute(
                 "SELECT response FROM responses WHERE cache_key = ?", (key,)
             ).fetchone()
@@ -76,7 +79,7 @@ class SQLiteResponseCache:
     def put(self, model: str, prompt: str, response: str) -> None:
         """Persist an LLM response to the cache."""
         key = self.make_key(model, prompt)
-        with sqlite3.connect(self.db_path) as conn:
+        with self._lock, sqlite3.connect(self.db_path, timeout=30.0) as conn:
             conn.execute(
                 "INSERT OR REPLACE INTO responses (cache_key, model, response, created_at) "
                 "VALUES (?, ?, ?, ?)",
@@ -108,13 +111,17 @@ class GeminiGenerator(BaseLLMGenerator):
         cache_path: Path = CACHE_DB_PATH,
         min_interval_sec: float = 0.15,
         max_retries: int = 6,
+        max_output_tokens: int = 220,
     ) -> None:
         self.model_name = model_name
         self.api_key = api_key or os.environ.get("GEMINI_API_KEY", "")
         self.cache = SQLiteResponseCache(cache_path)
         self.min_interval_sec = min_interval_sec
         self.max_retries = max_retries
+        self.max_output_tokens = max_output_tokens
         self._client = None
+        self._client_lock = threading.Lock()
+        self._rate_lock = threading.Lock()
         self._last_call_ts = 0.0
         self.api_calls_made = 0
         self.cache_hits = 0
@@ -124,15 +131,16 @@ class GeminiGenerator(BaseLLMGenerator):
             raise EnvironmentError(
                 "GEMINI_API_KEY is not set. Export GEMINI_API_KEY or place it in .env."
             )
-        if self._client is None:
-            from google import genai
-            from google.genai import types
+        with self._client_lock:
+            if self._client is None:
+                from google import genai
+                from google.genai import types
 
-            self._client = genai.Client(
-                api_key=self.api_key,
-                http_options=types.HttpOptions(timeout=25000),
-            )
-        return self._client
+                self._client = genai.Client(
+                    api_key=self.api_key,
+                    http_options=types.HttpOptions(timeout=30000),
+                )
+            return self._client
 
     def complete(self, prompt: str) -> str:
         """Invoke Gemini with deterministic low temperature and persistent caching."""
@@ -145,16 +153,19 @@ class GeminiGenerator(BaseLLMGenerator):
         from google.genai import types
 
         for attempt in range(self.max_retries):
-            elapsed = time.perf_counter() - self._last_call_ts
-            if elapsed < self.min_interval_sec:
-                time.sleep(self.min_interval_sec - elapsed)
+            with self._rate_lock:
+                elapsed = time.perf_counter() - self._last_call_ts
+                if elapsed < self.min_interval_sec:
+                    time.sleep(self.min_interval_sec - elapsed)
+                self._last_call_ts = time.perf_counter()
             try:
                 resp = client.models.generate_content(
                     model=self.model_name,
                     contents=prompt,
-                    config=types.GenerateContentConfig(temperature=0.0, max_output_tokens=220),
+                    config=types.GenerateContentConfig(
+                        temperature=0.0, max_output_tokens=self.max_output_tokens
+                    ),
                 )
-                self._last_call_ts = time.perf_counter()
                 self.api_calls_made += 1
                 text = (resp.text or "").strip()
                 self.cache.put(self.model_name, prompt, text)
@@ -162,7 +173,13 @@ class GeminiGenerator(BaseLLMGenerator):
             except Exception as exc:
                 if attempt == self.max_retries - 1:
                     raise RuntimeError(f"Gemini API failed after {self.max_retries} attempts: {exc}")
-                time.sleep(min(2.0 ** (attempt + 1), 30.0))
+                msg = str(exc)
+                delay_match = re.search(r"retry\s+in\s+([0-9]+(?:\.[0-9]+)?)s", msg, re.IGNORECASE)
+                if delay_match:
+                    wait_sec = float(delay_match.group(1)) + 1.5
+                else:
+                    wait_sec = min(2.0 ** (attempt + 1), 45.0)
+                time.sleep(wait_sec)
         return ""
 
 

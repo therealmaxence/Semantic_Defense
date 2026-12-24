@@ -17,8 +17,9 @@ __pycache__/
 
 # Large raw downloaded corpora & local LLM/intermediate caches
 data/raw/
-results/*.sqlite
+results/*.sqlite*
 results/ckpt_*.json
+results/pilot/parts/
 
 # Jupyter Notebook checkpoints
 .ipynb_checkpoints/

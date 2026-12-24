@@ -18,6 +18,7 @@ dependencies = [
     "google-genai>=1.0.0",
     "rich>=13.7.0",
     "pytest>=8.0.0",
+    "ragdefender>=0.3.0",
     "nbformat>=5.10.0",
     "ipykernel>=6.29.0",
 ]

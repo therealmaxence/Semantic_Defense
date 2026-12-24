@@ -105,7 +105,8 @@ class CachedNLIScorer:
     def _init_db(self) -> None:
         assert self._db_path is not None
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self._db_path) as conn:
+        with sqlite3.connect(self._db_path, timeout=30.0) as conn:
+            conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("CREATE TABLE IF NOT EXISTS nli_cache (k TEXT PRIMARY KEY, e REAL, c REAL, n REAL)")
 
     def _load_model(self) -> None:
@@ -125,7 +126,7 @@ class CachedNLIScorer:
     def _fetch_from_db(self, missing_keys: Sequence[str]) -> None:
         if self._db_path is None or not missing_keys:
             return
-        with sqlite3.connect(self._db_path) as conn:
+        with sqlite3.connect(self._db_path, timeout=30.0) as conn:
             for start in range(0, len(missing_keys), NLI_DB_FETCH_BATCH):
                 chunk = missing_keys[start : start + NLI_DB_FETCH_BATCH]
                 placeholders = ",".join("?" for _ in chunk)
@@ -138,7 +139,7 @@ class CachedNLIScorer:
     def _save_to_db(self, entries: Sequence[Tuple[str, np.ndarray]]) -> None:
         if self._db_path is None or not entries:
             return
-        with sqlite3.connect(self._db_path) as conn:
+        with sqlite3.connect(self._db_path, timeout=30.0) as conn:
             conn.executemany(
                 "INSERT OR REPLACE INTO nli_cache (k, e, c, n) VALUES (?, ?, ?, ?)",
                 [(k, float(v[0]), float(v[1]), float(v[2])) for k, v in entries],

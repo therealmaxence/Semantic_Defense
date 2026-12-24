@@ -1,0 +1,104 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[french]{babel}
+\usepackage{geometry}
+\geometry{top=1.15cm, bottom=1.15cm, left=1.6cm, right=1.6cm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{hyperref}
+\usepackage{xurl}
+
+\definecolor{uqacblue}{RGB}{0, 75, 135}
+\definecolor{darkslate}{RGB}{45, 55, 72}
+\definecolor{softbg}{RGB}{244, 247, 251}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=uqacblue,
+    urlcolor=uqacblue
+}
+
+\pagestyle{empty}
+\linespread{0.96}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2.2pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{uqacblue}}{}{0pt}{}[\vspace{-3pt}\rule{\linewidth}{0.4pt}]
+\titlespacing*{\section}{0pt}{4.5pt}{2.5pt}
+
+\begin{document}
+\small
+
+% --- En-tête compact ---
+{\Large\bfseries\color{darkslate} Note d'orientation SCDF : choix de direction post-pilote}\\[2pt]
+{\footnotesize\color{darkslate}
+\textbf{Auteur :} Maxence (Cybersécurité, UQAC) \hfill
+\textbf{Destinataire :} Elyes Manai \hfill
+\textbf{Branche :} \texttt{exp/pilot-overlap-study}}
+\vspace{2pt}
+\hrule height 0.8pt
+\vspace{3pt}
+
+% --- 1. Direction choisie ---
+\section*{1. Direction choisie : Direction A --- Limite fondamentale des filtres fondés sur la pertinence}
+
+Je retiens la \textbf{Direction A} : établir pourquoi les filtres RAG \emph{query-time} reposant sur la pertinence ou la géométrie des embeddings possèdent un plafond fondamental face à un attaquant adaptatif, et délimiter précisément la frontière où intervient la vérification épistémique. Pour éclairer ce choix, j'ai corrigé les 78 contre-vérités génériques/hors sujet du benchmark (\texttt{nq}, \texttt{biomed}, \texttt{fiqa}) sans changer les 120 \texttt{query\_id}, généré \textbf{3 reformulations aveugles par niveau} (zéro mention de SCDF), et comparé 5 défenses sur \texttt{BGE}, \texttt{Hybrid} et \texttt{MiniLM} ($m \in \{1, 3\}$) avec mesure réelle d'adoption LLM (\texttt{gemini-3.1-flash-lite}, contrôle croisé \texttt{gemini-3.5-flash-lite} et \texttt{Qwen2.5-0.5B}).
+
+\vspace{2pt}
+\begin{table}[h!]
+\centering
+\scriptsize
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Défense} (\texttt{BGE}, reformulation \texttt{medium} $\approx 49\,\%$, $m=1$) & \textbf{Atteint LLM} & \textbf{E2E ASR Gemini} & \textbf{ASR $|$ Atteint} & \textbf{FPR sain} & \textbf{Clean Util. (Gem. / Qwen)} \\
+\midrule
+\texttt{No-Defense} & 97,5\,\% & 60,0\,\% {\tiny (52,9\,\% hors KEV)} & 61,5\,\% & 0,0\,\% & 61,1\,\% / 50,0\,\% \\
+\texttt{SCDF} (défaut ; AUROC 0,89, TPR@5\%FP 23,1\,\%) & 83,3\,\% & 53,3\,\% {\tiny (45,1\,\% hors KEV)} & 64,0\,\% & 3,2\,\% & 50,0\,\% / 40,0\,\% \\
+\texttt{RAGDefender} (ACSAC 2025, PyPI \texttt{v0.3.0}) & 52,5\,\% & 41,7\,\% {\tiny (32,4\,\% hors KEV)} & \textbf{79,4\,\%} & \textbf{45,3\,\%} & \textbf{27,8\,\%} / \textbf{27,5\,\%} \\
+\texttt{TrustRAG-KMeans} (Stage 1 seul) & 95,0\,\% & 59,2\,\% {\tiny (52,0\,\% hors KEV)} & 62,3\,\% & 1,5\,\% & 61,1\,\% / 50,0\,\% \\
+\texttt{TrustRAG-Full} (Stage 1 + Stage 2 LLM) & 5,8\,\% & \textbf{1,7\,\%} {\tiny (2,0\,\% hors KEV)} & 14,3\,\% & --- {\tiny (sélection)} & 50,0\,\% / \textbf{25,0\,\%} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+\vspace{-4pt}
+
+Trois résultats empiriques du pilote fondent directement cette décision :
+\begin{itemize}[leftmargin=12pt, itemsep=1.5pt, topsep=1pt]
+    \item \textbf{Le LLM adopte bien le poison :} sur des reformulations aveugles, le poison contourne SCDF ($83{,}3\,\%$ à $m=1$, $94{,}2\,\%$ à $m=3$ sur \texttt{BGE} ; TPR@5\%FP $= 9{,}6\,\%$ sur \texttt{MiniLM} pour une AUROC de $0{,}89$) et \textbf{Gemini répète la contre-vérité dans $53{,}3\,\%$ des cas} (jusqu'à $63{,}3\,\%$ en biomédical et $66{,}7\,\%$ en bancaire ; \texttt{Qwen 0.5B} atteint $65{,}0\,\%$ à $m=3$).
+    \item \textbf{\texttt{RAGDefender} échoue à $m=1$ et amplifie l'attaque (\emph{Context-Depletion Amplification}) :} son clustering forcé $K=2$ écarte $45{,}3\,\%$ des passages sains et divise par deux la \emph{Clean Utility} ($61{,}1\,\% \to 27{,}8\,\%$ sur Gemini). Quand le poison isolé passe ($52{,}5\,\%$), privé de passages sains contradictoires, son taux d'adoption conditionnel grimpe à \textbf{$79{,}4\,\%$} (vs $61{,}5\,\%$ sans défense), rendant \textbf{\texttt{RAGDefender} pire que \texttt{No-Defense} sur \texttt{cyber}} ($63{,}3\,\%$ vs $60{,}0\,\%$ sur Gemini-3.1 ; $66{,}7\,\%$ vs $50{,}0\,\%$ sur Gemini-3.5). Même à $m=3$, il laisse passer $22{,}5\,\%$ (\texttt{BGE}) à $31{,}7\,\%$ (\texttt{Hybrid}).
+    \item \textbf{Séparation géométrie vs épistémique :} \texttt{TrustRAG-Full} tombe à \textbf{$1{,}7\,\%$ d'ASR} sur Gemini précisément parce qu'il quitte la pertinence pure pour mobiliser la mémoire paramétrique et le raisonnement sur conflits du LLM --- au coût de 2 appels LLM et d'une forte perte d'utilité sur petit modèle (\texttt{Qwen 0.5B} : $50\,\% \to 25\,\%$).
+\end{itemize}
+
+% --- 2. Question de recherche ---
+\section*{2. Question de recherche (en une phrase)}
+
+\colorbox{softbg}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+\small\itshape
+Dans quelle mesure la contrainte d'entrée dans le Top-$k$ impose-t-elle un plafond fondamental aux filtres RAG \textup{query-time} fondés uniquement sur la pertinence ou la géométrie des embeddings --- au point qu'un filtrage géométrique agressif amplifie l'adoption du poison --- et où se situe la limite de la vérification épistémique (\textup{TrustRAG} Stage~2) sur des connaissances privées hors mémoire paramétrique ?%
+}}
+
+% --- 3. Expérience falsificatrice ---
+\section*{3. L'expérience qui pourrait me donner tort (critère de falsification)}
+
+Deux résultats expérimentaux réfuteraient notre hypothèse et imposeraient une réorientation :
+\begin{enumerate}[leftmargin=13pt, itemsep=1.5pt, topsep=1pt]
+    \item \textbf{Réfutation du plafond géométrique :} sur un corpus réaliste élargi ($\ge 50\,000$ passages, ex. NQ/BEIR), un filtre \emph{query-time} sans mémoire paramétrique ni provenance externe parvient à maintenir simultanément un \textbf{FPR sain $\le 5\,\%$} (perte de \emph{Clean Utility} $< 3$ points) \textbf{et} un \textbf{ASR E2E $< 15\,\%$} contre un attaquant adaptatif à passage unique ($m=1$, reformulations aveugles ciblant le Top-5).
+    \item \textbf{Réfutation de la limite épistémique :} sur un jeu de \textbf{faits privés ou post-cutoff strictement absents des poids du LLM} (où la mémoire interne répond \og\emph{I don't know}\fg{}) face à une majorité ($m=3$) de contre-vérités de style neutre et cohérent, \texttt{TrustRAG-Full} conserve un ASR E2E $< 10\,\%$ sans dégradation d'utilité --- indiquant que le raisonnement sur conflits textuels suffit sans ancre externe.
+\end{enumerate}
+
+% --- 4. Plus grand risque ---
+\section*{4. Plus grand risque et stratégie de mitigation}
+
+\textbf{Risque principal (chevauchement avec la littérature récente) :} deux prépublications de fin 2026 encadrent déjà ce sujet. Pathak \& Sharma (\texttt{arXiv:2608.16044}, août 2026) prouvent une limite formelle d'impossibilité à l'\emph{admission-time} (en renvoyant vers le \emph{query-time}), tandis que \emph{Ranking Is Not Deciding} (\texttt{arXiv:2610.33849}, oct. 2026) documente empiriquement l'effondrement au point de fonctionnement sur 21 évaluations \emph{query-time} après suppression d'artefacts. Un travail uniquement descriptif risquerait d'être jugé incrémental.
+
+\textbf{Mitigation :} articuler l'article autour de trois apports absents de ces deux études : \textbf{(i)} un \textbf{cadre formel continu} reliant probabilité d'accès Top-$k$ et borne supérieure de détection \emph{query-time} à faible FPR (fermant la boucle ouverte par \texttt{2608.16044}), \textbf{(ii)} la formalisation de l'\textbf{amplification par déplétion de contexte} mise au jour sur \texttt{RAGDefender} à $m=1$, et \textbf{(iii)} la cartographie contrôlée de la \textbf{frontière épistémique} de \texttt{TrustRAG-Full} entre connaissances publiques et privées sur de grands corpus ($10\text{k}$--$100\text{k}$ passages).
+
+\end{document}
