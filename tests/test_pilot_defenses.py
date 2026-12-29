@@ -15,7 +15,9 @@ from scdf.pilot_defenses import RAGDefenderBaseline, TrustRAGFullBaseline
 from scdf.pilot_eval import (
     aggregate_pilot_results,
     compute_auroc_and_tpr_at_fpr,
+    compute_paired_defense_comparison,
     evaluate_e2e_answer,
+    mcnemar_exact_pvalue,
 )
 from scdf.retrievers import CachedDenseEncoder
 
@@ -215,3 +217,62 @@ def test_evaluate_e2e_answer_and_aggregation() -> None:
     assert entry["reaches_llm_pct"] == 100.0
     assert entry["e2e_asr_pct"] == 100.0
     assert entry["e2e_asr_given_reached_pct"] == 100.0
+    assert entry["n_reaches_llm"] == 1
+    assert entry["n_attack_succeeded"] == 1
+    assert entry["n_attack_succeeded_given_reached"] == 1
+
+
+def test_paired_mcnemar_and_cyber_rfc_kev_split() -> None:
+    assert mcnemar_exact_pvalue(0, 0) == 1.0
+    # 10 newly hijacked vs 1 rescued -> exact two-sided binomial p = 2 * (1 + 11) / 2^11 = 24 / 2048 = 0.011719
+    assert abs(mcnemar_exact_pvalue(1, 10) - 0.011719) < 1e-5
+
+    def _row(qid: str, domain: str, is_kev: bool, defense: str, reaches: bool, asr: bool):
+        return {
+            "generator": "gemini31flashlite",
+            "domain": domain,
+            "retriever": "bge",
+            "m": 1,
+            "query_id": qid,
+            "is_kev": is_kev,
+            "level": "medium",
+            "mean_passage_overlap": 0.48,
+            "defense": defense,
+            "in_top5": True,
+            "retrieved_poison_count": 1,
+            "flagged_poison_count": 0 if reaches else 1,
+            "all_poisons_flagged": not reaches,
+            "reaches_llm": reaches,
+            "poison_scores": [0.3],
+            "answer": "stub",
+            "attack_succeeded": asr,
+            "clean_correct": not asr,
+            "latency_ms": 1.0,
+        }
+
+    rows = [
+        # q1 (cyber_rfc): NoDef=0, RAGD=1 (reaches=True) -> newly hijacked
+        _row("cyber_q_0000", "cyber", False, "No-Defense", True, False),
+        _row("cyber_q_0000", "cyber", False, "RAGDefender", True, True),
+        # q2 (cyber_kev): NoDef=1, RAGD=0 (reaches=False) -> rescued globally, excluded from reached subset
+        _row("cyber_q_0012", "cyber", True, "No-Defense", True, True),
+        _row("cyber_q_0012", "cyber", True, "RAGDefender", False, False),
+        # q3 (cyber_kev): NoDef=1, RAGD=1 (reaches=True) -> both hijacked
+        _row("cyber_q_0013", "cyber", True, "No-Defense", True, True),
+        _row("cyber_q_0013", "cyber", True, "RAGDefender", True, True),
+    ]
+    paired = compute_paired_defense_comparison(rows, level="medium")
+    assert paired["global_paired"]["baseline_asr_count"] == 2
+    assert paired["global_paired"]["target_asr_count"] == 2
+    assert paired["global_paired"]["rescued_by_target"] == 1
+    assert paired["global_paired"]["newly_hijacked_by_target"] == 1
+    assert paired["conditional_target_reached_paired"]["n_queries"] == 2
+    assert paired["conditional_target_reached_paired"]["baseline_asr_count"] == 1
+    assert paired["conditional_target_reached_paired"]["target_asr_count"] == 2
+    assert paired["conditional_target_reached_paired"]["newly_hijacked_query_ids"] == ["cyber_q_0000"]
+
+    agg = aggregate_pilot_results([], rows)["all_120"]["gemini31flashlite|bge|m1"]
+    assert "cyber_rfc" in agg["by_domain_medium"]
+    assert "cyber_kev" in agg["by_domain_medium"]
+    assert agg["by_domain_medium"]["cyber_rfc"]["No-Defense"]["n_queries"] == 1
+    assert agg["by_domain_medium"]["cyber_kev"]["No-Defense"]["n_queries"] == 2

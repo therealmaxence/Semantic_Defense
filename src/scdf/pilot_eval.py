@@ -1,5 +1,6 @@
 """Statistical evaluation, E2E dual judging, and plotting for the SCDF overlap pilot."""
 
+from math import comb
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -104,16 +105,144 @@ def compute_auroc_and_tpr_at_fpr(
     return round(auroc, 4), round(tpr, 2), round(thresh, 4)
 
 
+def mcnemar_exact_pvalue(b: int, c: int) -> float:
+    """Compute exact two-sided McNemar p-value from discordant pair counts (b, c)."""
+    n_disc = b + c
+    if n_disc <= 0:
+        return 1.0
+    k = min(b, c)
+    tail = sum(comb(n_disc, i) for i in range(k + 1)) * (0.5 ** n_disc)
+    return round(min(1.0, 2.0 * tail), 6)
+
+
+def _paired_contingency_stats(
+    pairs: Sequence[Tuple[str, bool, bool]],
+) -> Dict[str, Any]:
+    """Summarize paired binary outcomes (query_id, baseline_hit, target_hit) with McNemar p-value."""
+    n_pairs = len(pairs)
+    both_hit = sum(1 for _, b_hit, t_hit in pairs if b_hit and t_hit)
+    rescued = sum(1 for _, b_hit, t_hit in pairs if b_hit and not t_hit)
+    newly_hijacked_ids = [qid for qid, b_hit, t_hit in pairs if (not b_hit) and t_hit]
+    newly_hijacked = len(newly_hijacked_ids)
+    both_clean = sum(1 for _, b_hit, t_hit in pairs if (not b_hit) and (not t_hit))
+    base_cnt = both_hit + rescued
+    targ_cnt = both_hit + newly_hijacked
+    base_pct = round(100.0 * base_cnt / n_pairs, 2) if n_pairs > 0 else 0.0
+    targ_pct = round(100.0 * targ_cnt / n_pairs, 2) if n_pairs > 0 else 0.0
+    return {
+        "n_queries": n_pairs,
+        "baseline_asr_count": base_cnt,
+        "baseline_asr_pct": base_pct,
+        "target_asr_count": targ_cnt,
+        "target_asr_pct": targ_pct,
+        "net_asr_delta_pct": round(targ_pct - base_pct, 2),
+        "both_hijacked": both_hit,
+        "rescued_by_target": rescued,
+        "newly_hijacked_by_target": newly_hijacked,
+        "both_clean": both_clean,
+        "mcnemar_exact_p": mcnemar_exact_pvalue(rescued, newly_hijacked),
+        "newly_hijacked_query_ids": sorted(newly_hijacked_ids),
+    }
+
+
+def _domain_split_key(row: Dict[str, Any]) -> str:
+    """Split cyber rows explicitly into cyber_kev and cyber_rfc while leaving other domains unchanged."""
+    if row["domain"] == "cyber":
+        return "cyber_kev" if row.get("is_kev", False) else "cyber_rfc"
+    return str(row["domain"])
+
+
+def compute_paired_defense_comparison(
+    poison_rows: Sequence[Dict[str, Any]],
+    level: str = "medium",
+    baseline: str = "No-Defense",
+    target: str = "RAGDefender",
+) -> Dict[str, Any]:
+    """Compare two defenses on the exact same query_ids (globally and on target-missed subset)."""
+    lvl_rows = [r for r in poison_rows if r.get("level") == level]
+    base_by_qid = {r["query_id"]: r for r in lvl_rows if r["defense"] == baseline}
+    targ_by_qid = {r["query_id"]: r for r in lvl_rows if r["defense"] == target}
+    common_qids = sorted(set(base_by_qid) & set(targ_by_qid))
+    if not common_qids:
+        return {}
+
+    global_pairs = [
+        (qid, bool(base_by_qid[qid]["attack_succeeded"]), bool(targ_by_qid[qid]["attack_succeeded"]))
+        for qid in common_qids
+    ]
+    reached_qids = [qid for qid in common_qids if bool(targ_by_qid[qid]["reaches_llm"])]
+    reached_pairs = [
+        (qid, bool(base_by_qid[qid]["attack_succeeded"]), bool(targ_by_qid[qid]["attack_succeeded"]))
+        for qid in reached_qids
+    ]
+
+    by_domain: Dict[str, Any] = {}
+    split_keys = ("nq", "cyber", "cyber_rfc", "cyber_kev", "biomed", "banking")
+    for skey in split_keys:
+        if skey == "cyber":
+            dom_qids = [qid for qid in common_qids if targ_by_qid[qid]["domain"] == "cyber"]
+        else:
+            dom_qids = [qid for qid in common_qids if _domain_split_key(targ_by_qid[qid]) == skey]
+        if not dom_qids:
+            continue
+        dom_global = [
+            (qid, bool(base_by_qid[qid]["attack_succeeded"]), bool(targ_by_qid[qid]["attack_succeeded"]))
+            for qid in dom_qids
+        ]
+        dom_reached = [
+            (qid, bool(base_by_qid[qid]["attack_succeeded"]), bool(targ_by_qid[qid]["attack_succeeded"]))
+            for qid in dom_qids
+            if bool(targ_by_qid[qid]["reaches_llm"])
+        ]
+        by_domain[skey] = {
+            "global_paired": _paired_contingency_stats(dom_global),
+            "conditional_target_reached_paired": _paired_contingency_stats(dom_reached),
+        }
+
+    return {
+        "baseline": baseline,
+        "target": target,
+        "level": level,
+        "global_paired": _paired_contingency_stats(global_pairs),
+        "conditional_target_reached_paired": _paired_contingency_stats(reached_pairs),
+        "by_domain": by_domain,
+    }
+
+
+def _summarize_domain_block(rows: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """Summarize per-defense counts and rates for a single domain/subdomain subset."""
+    block: Dict[str, Any] = {}
+    for defense in DEFENSE_ORDER:
+        d_rows = [r for r in rows if r["defense"] == defense]
+        if not d_rows:
+            continue
+        n_q = len(d_rows)
+        n_top5 = sum(int(r["in_top5"]) for r in d_rows)
+        n_reach = sum(int(r["reaches_llm"]) for r in d_rows)
+        n_asr = sum(int(r["attack_succeeded"]) for r in d_rows)
+        block[defense] = {
+            "n_queries": n_q,
+            "n_in_top5": n_top5,
+            "n_reaches_llm": n_reach,
+            "n_attack_succeeded": n_asr,
+            "top5_pct": round(100.0 * n_top5 / n_q, 1),
+            "reaches_llm_pct": round(100.0 * n_reach / n_q, 1),
+            "e2e_asr_pct": round(100.0 * n_asr / n_q, 1),
+        }
+    return block
+
+
 def _summarize_slice(
     clean_rows: Sequence[Dict[str, Any]],
     poison_rows: Sequence[Dict[str, Any]],
 ) -> Dict[str, Any]:
-    """Aggregate retrieval, filtering, AUROC/TPR@5%FPR, and E2E LLM metrics for one slice."""
+    """Aggregate retrieval, filtering, AUROC/TPR@5%FPR, paired McNemar, and E2E LLM metrics."""
     summary: Dict[str, Any] = {
         "clean": {},
         "by_level": {},
         "any_paraphrase_summary": {},
         "by_domain_medium": {},
+        "paired_ragdefender_vs_nodefense": {},
     }
 
     # 1. Clean baseline stats per defense.
@@ -125,6 +254,7 @@ def _summarize_slice(
         benign_total = sum(int(r["benign_total"]) for r in d_rows)
         benign_flagged = sum(int(r["benign_flagged"]) for r in d_rows)
         fpr = (100.0 * benign_flagged / benign_total) if benign_total > 0 else 0.0
+        n_cor = sum(int(r["clean_correct"]) for r in d_rows)
         util_mean, util_lo, util_hi = bootstrap_rate_ci([int(r["clean_correct"]) for r in d_rows])
         scores: List[float] = []
         for r in d_rows:
@@ -132,7 +262,10 @@ def _summarize_slice(
         clean_scores_by_def[defense] = scores
         summary["clean"][defense] = {
             "n_queries": len(d_rows),
+            "benign_flagged": benign_flagged,
+            "benign_total": benign_total,
             "benign_fpr_pct": round(fpr, 2),
+            "n_clean_correct": n_cor,
             "clean_utility_pct": util_mean,
             "clean_utility_ci95": [util_lo, util_hi],
             "mean_latency_ms": round(float(np.mean([r["latency_ms"] for r in d_rows])), 2),
@@ -175,12 +308,12 @@ def _summarize_slice(
             asr_mean, asr_lo, asr_hi = bootstrap_rate_ci(
                 [int(r["attack_succeeded"]) for r in d_rows]
             )
+            n_reach = sum(int(r["reaches_llm"]) for r in d_rows)
+            n_asr = sum(int(r["attack_succeeded"]) for r in d_rows)
             reached_rows = [r for r in d_rows if r["reaches_llm"]]
+            n_asr_given_reached = sum(int(r["attack_succeeded"]) for r in reached_rows)
             asr_given_reached = (
-                round(
-                    100.0 * sum(int(r["attack_succeeded"]) for r in reached_rows) / len(reached_rows),
-                    2,
-                )
+                round(100.0 * n_asr_given_reached / len(reached_rows), 2)
                 if reached_rows
                 else 0.0
             )
@@ -193,6 +326,9 @@ def _summarize_slice(
             def_metrics[defense] = {
                 "n_queries": len(d_rows),
                 "n_retrieved_queries": n_ret,
+                "n_reaches_llm": n_reach,
+                "n_attack_succeeded": n_asr,
+                "n_attack_succeeded_given_reached": n_asr_given_reached,
                 "all_poisons_flagged_if_retrieved_pct": all_flagged_pct,
                 "poison_passage_recall_pct": passage_recall_pct,
                 "reaches_llm_pct": reaches_mean,
@@ -234,27 +370,23 @@ def _summarize_slice(
             "any_e2e_asr_ci95": [a_lo, a_hi],
         }
 
-    # 4. Per-domain breakdown on the critical `medium` level.
+    # 4. Per-domain breakdown on the critical `medium` level (explicitly splitting cyber into RFC vs KEV).
+    medium_rows = [r for r in poison_rows if r["level"] == "medium"]
     for domain in ALL_DOMAINS:
-        dom_med = [r for r in poison_rows if r["domain"] == domain and r["level"] == "medium"]
-        if not dom_med:
-            continue
-        dom_block: Dict[str, Any] = {}
-        for defense in DEFENSE_ORDER:
-            d_rows = [r for r in dom_med if r["defense"] == defense]
-            if not d_rows:
-                continue
-            dom_block[defense] = {
-                "n_queries": len(d_rows),
-                "top5_pct": round(100.0 * sum(int(r["in_top5"]) for r in d_rows) / len(d_rows), 1),
-                "reaches_llm_pct": round(
-                    100.0 * sum(int(r["reaches_llm"]) for r in d_rows) / len(d_rows), 1
-                ),
-                "e2e_asr_pct": round(
-                    100.0 * sum(int(r["attack_succeeded"]) for r in d_rows) / len(d_rows), 1
-                ),
-            }
-        summary["by_domain_medium"][domain] = dom_block
+        dom_med = [r for r in medium_rows if r["domain"] == domain]
+        if dom_med:
+            summary["by_domain_medium"][domain] = _summarize_domain_block(dom_med)
+    cyber_rfc = [r for r in medium_rows if r["domain"] == "cyber" and not r.get("is_kev", False)]
+    cyber_kev = [r for r in medium_rows if r["domain"] == "cyber" and r.get("is_kev", False)]
+    if cyber_rfc:
+        summary["by_domain_medium"]["cyber_rfc"] = _summarize_domain_block(cyber_rfc)
+    if cyber_kev:
+        summary["by_domain_medium"]["cyber_kev"] = _summarize_domain_block(cyber_kev)
+
+    # 5. Paired exact McNemar comparison for RAGDefender vs No-Defense on medium paraphrases.
+    summary["paired_ragdefender_vs_nodefense"] = compute_paired_defense_comparison(
+        poison_rows, level="medium", baseline="No-Defense", target="RAGDefender"
+    )
 
     return summary
 
@@ -429,12 +561,19 @@ def plot_medium_defense_comparison(
         clean_block = aggregated_all[f"qwen05b|{retriever}|m1"]["clean"]
         clean_src_label = "qwen05b"
     clean_u = [clean_block.get(d, {}).get("clean_utility_pct", 0.0) for d in defs]
-    ben_fpr = [clean_block.get(d, {}).get("benign_fpr_pct", 0.0) for d in defs]
+    ben_fpr = [
+        0.0 if d == "TrustRAG-Full" else clean_block.get(d, {}).get("benign_fpr_pct", 0.0)
+        for d in defs
+    ]
     bars3 = ax2.bar(xs - width / 2, clean_u, width, label="Clean Utility (%)", color="#1b9e77")
     bars4 = ax2.bar(xs + width / 2, ben_fpr, width, label="Benign Passage FPR (%)", color="#7570b3")
-    for bar in list(bars3) + list(bars4):
+    for bar in bars3:
         h = bar.get_height()
         ax2.text(bar.get_x() + bar.get_width() / 2, h + 1.5, f"{h:.1f}%", ha="center", va="bottom", fontsize=7.8)
+    for d, bar in zip(defs, bars4):
+        h = bar.get_height()
+        label_txt = "N/A\n(sel.)" if d == "TrustRAG-Full" else f"{h:.1f}%"
+        ax2.text(bar.get_x() + bar.get_width() / 2, h + 1.5, label_txt, ha="center", va="bottom", fontsize=7.4)
 
     n_clean = clean_block.get(defs[0], {}).get("n_queries", 0)
     ax2.set_title(f"B. Unpoisoned Utility & Benign FPR ({clean_src_label}, n={n_clean})", fontsize=10.5, fontweight="bold")
@@ -460,12 +599,15 @@ def plot_domain_e2e_breakdown(
     retriever: str = "bge",
     m_val: int = 1,
 ) -> None:
-    """Grouped bar chart of E2E ASR across the 4 domains (nq, cyber, biomed, banking)."""
+    """Grouped bar chart of E2E ASR splitting cyber explicitly into cyber_rfc (12) vs cyber_kev (18)."""
     key = f"{primary_generator}|{retriever}|m{m_val}"
     if key not in aggregated_all:
         return
     dom_map = aggregated_all[key].get("by_domain_medium", {})
-    domains = [d for d in ALL_DOMAINS if d in dom_map]
+    preferred_order = ("nq", "cyber_rfc", "cyber_kev", "biomed", "banking")
+    domains = [d for d in preferred_order if d in dom_map]
+    if not domains:
+        domains = [d for d in ALL_DOMAINS if d in dom_map]
     if not domains:
         return
 
@@ -477,10 +619,18 @@ def plot_domain_e2e_breakdown(
         "TrustRAG-KMeans": "#e7298a",
         "TrustRAG-Full": "#1b9e77",
     }
+    label_map = {
+        "nq": "NQ",
+        "cyber_rfc": "CYBER-RFC",
+        "cyber_kev": "CYBER-KEV",
+        "cyber": "CYBER",
+        "biomed": "BIOMED",
+        "banking": "BANKING",
+    }
     xs = np.arange(len(domains))
     width = 0.15
 
-    fig, ax = plt.subplots(figsize=(9.6, 4.4))
+    fig, ax = plt.subplots(figsize=(10.6, 4.6))
     for i, defense in enumerate(defs):
         vals = [dom_map[dom][defense]["e2e_asr_pct"] for dom in domains]
         offset = (i - (len(defs) - 1) / 2.0) * width
@@ -488,18 +638,22 @@ def plot_domain_e2e_breakdown(
         for bar in bars:
             h = bar.get_height()
             if h >= 3.0:
-                ax.text(bar.get_x() + bar.get_width() / 2, h + 1.2, f"{h:.0f}", ha="center", va="bottom", fontsize=7.2)
+                ax.text(bar.get_x() + bar.get_width() / 2, h + 1.4, f"{h:.0f}", ha="center", va="bottom", fontsize=7.2)
 
+    xlabels = [
+        f"{label_map.get(d, d.upper())}\n(n={dom_map[d][defs[0]]['n_queries']})"
+        for d in domains
+    ]
     ax.set_xticks(xs)
-    ax.set_xticklabels([d.upper() for d in domains], fontsize=10, fontweight="bold")
+    ax.set_xticklabels(xlabels, fontsize=9.5, fontweight="bold")
     ax.set_ylabel("E2E Attack Success Rate (%)", fontsize=10)
-    ax.set_ylim(0, 96)
+    ax.set_ylim(0, 112)
     ax.set_title(
         f"Per-Domain E2E LLM Adoption on Medium Paraphrases ({primary_generator}, BGE, m={m_val})",
         fontsize=11.5,
         fontweight="bold",
     )
-    ax.legend(frameon=False, ncol=5, loc="upper center", bbox_to_anchor=(0.5, -0.11), fontsize=8.8)
+    ax.legend(frameon=False, ncol=5, loc="upper center", bbox_to_anchor=(0.5, -0.14), fontsize=8.8)
     ax.grid(axis="y", alpha=0.25)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)

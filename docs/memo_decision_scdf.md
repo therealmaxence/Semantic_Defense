@@ -1,49 +1,52 @@
-# Note d'orientation SCDF — Choix de direction post-pilote
+# Note d'orientation SCDF (v2 — auditée) : Direction A et limite formelle
 
-**Auteur :** Maxence (Étudiant en cybersécurité, UQAC)  
+**Auteur :** Maxence (Cybersécurité, UQAC)  
 **Destinataire :** Elyes Manai  
-**Branche pilote locale :** `exp/pilot-overlap-study` (non poussée ; `main` inchangée)
+**Branche GitHub :** `exp/pilot-audit-formal-limit` *(résultats par question dans `results/pilot/per_question_*.jsonl` ; énoncé complet dans `docs/formal_limit_query_time.md` ; `main` inchangée)*
 
 ---
 
-## 1. Direction choisie : Direction A — Limite fondamentale des filtres fondés sur la pertinence
+## 1. Bilan audité du pilote (`n = 120` complet, juge indépendant `gemini-3.5-flash-lite`)
 
-Je choisis la **Direction A** : expliquer théoriquement et empiriquement pourquoi les filtres *query-time* fondés sur la pertinence ou la géométrie des embeddings se heurtent à un plafond fondamental face à un attaquant adaptatif, et caractériser la frontière exacte qui les sépare de la vérification épistémique.
+À la suite de vos quatre remarques, l'ensemble des réponses `gemini-3.1-flash-lite` (empoisonnées `m = 1` *medium* **et** saines *Clean Utility* complétée à **`n = 120`**, soit 30 questions × 4 domaines) a été re-jugé par un juge LLM indépendant (`gemini-3.5-flash-lite`, éliminant les faux positifs mots-clés comme `cyber_q_0000` et les faux négatifs sur paraphrases biomédicales), avec séparation explicite `cyber-RFC (12)` / `cyber-KEV (18)` et tests appariés exacts de McNemar.
 
-### Ce que notre pilote (120 questions, leurres aveugles, génération LLM réelle) établit
-
-Pour lever les limites de l'annexe, nous avons remplacé les 78 contre-vérités génériques/hors sujet (`nq`, `biomed`, `fiqa`) par des contre-vérités ciblées et plausibles (sans modifier les 120 `query_id`), généré **3 reformulations indépendantes à l'aveugle par niveau** (sans aucune mention de SCDF), et évalué 5 défenses sur `BGE`, `Hybrid` et `MiniLM` (`m = 1` et `m = 3`) avec mesure réelle d'adoption LLM (`gemini-3.1-flash-lite`, contrôle croisé `gemini-3.5-flash-lite` et `Qwen2.5-0.5B-Instruct`).
-
-| Défense (`BGE`, reformulation `medium` ~49 %, `m = 1`) | Atteint LLM (`n=120`) | E2E ASR Gemini (`n=120`) | ASR \| Atteint | Benign FPR (`n=120`) | Clean Utility Gemini (`n=18`) / Qwen (`n=40`) |
+| Défense (`BGE`, reformulation `medium` ~49 %, `m = 1`, `n = 120`) | Atteint LLM | E2E ASR Gemini (`hors KEV`, `n=102`) | ASR \| Atteint | FPR sain (`n=120`) | Clean Utility Gemini (`n=120`) / Qwen (`n=40`) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| `No-Defense` | 97,5 % | 60,0 % *(52,9 % hors KEV)* | 61,5 % | 0,0 % | 61,1 % / 50,0 % |
-| `SCDF` (seuil défaut) | 83,3 % | 53,3 % *(45,1 % hors KEV)* | 64,0 % | 3,2 % | 50,0 % / 40,0 % |
-| `RAGDefender` (ACSAC 2025, `v0.3.0`) | 52,5 % | 41,7 % *(32,4 % hors KEV)* | **79,4 %** | **45,3 %** | **27,8 % / 27,5 %** |
-| `TrustRAG-KMeans` (Stage 1) | 95,0 % | 59,2 % *(52,0 % hors KEV)* | 62,3 % | 1,5 % | 61,1 % / 50,0 % |
-| `TrustRAG-Full` (Stage 1 + Stage 2 LLM) | 5,8 % | **1,7 %** *(2,0 % hors KEV)* | 14,3 % | — *(sélection)* | 50,0 % / **25,0 %** |
+| `No-Defense` | `117/120` (97,5 %) | `75/120` (**62,5 %** ; 55,9 %) | `75/117` (64,1 %) | 0,0 % | `74/120` (**61,7 %**) / 50,0 % |
+| `SCDF` (défaut ; AUROC 0,89, TPR@5%FP 23,1 %) | `100/120` (83,3 %) | `67/120` (**55,8 %** ; 48,0 %) | `67/100` (67,0 %) | 3,2 % | `64/120` (**53,3 %**) / 40,0 % |
+| `RAGDefender` (ACSAC 2025, `v0.3.0`) | `63/120` (52,5 %) | `54/120` (**45,0 %** ; 36,3 %) | `54/63` (**85,7 %**) | **45,3 %** | `37/120` (**30,8 %**) / 27,5 % |
+| `TrustRAG-KMeans` (Stage 1 seul) | `114/120` (95,0 %) | `73/120` (**60,8 %** ; 53,9 %) | `73/114` (64,0 %) | 1,5 % | `74/120` (**61,7 %**) / 50,0 % |
+| `TrustRAG-Full` (Stage 1 + Stage 2 LLM) | `7/120` (5,8 %) | `4/120` (**3,3 %** ; 3,9 %) | `4/7` (57,1 %) | — *(sélection)* | `86/120` (**71,7 %**) / 25,0 % |
 
-Trois constats majeurs appuient la Direction A :
-1. **L'effondrement est réel de bout en bout :** même sur des reformulations aveugles, le poison passe SCDF (`83,3 %` à `m = 1`, `94,2 %` à `m = 3` sur BGE ; `TPR@5%FP = 9,6 %` sur MiniLM malgré une AUROC de `0,89`) et **Gemini adopte effectivement la fausse réponse dans `53,3 %` des cas** (jusqu'à `63,3 %` en biomédical et `66,7 %` en bancaire ; `Qwen 0.5B` atteint `65,0 %` à `m = 3`).
-2. **`RAGDefender` échoue à `m = 1` et *amplifie* le succès de l'attaque (*Context-Depletion Amplification*) :** son clustering agglomératif $K=2$ écarte systématiquement au moins un cluster, détruisant `45,3 %` des passages sains et divisant par deux la `Clean Utility` (`61,1 % → 27,8 %` sur Gemini). Lorsqu'un poison isolé passe (`52,5 %`), il se retrouve privé de passages sains contradictoires et son adoption conditionnelle bondit à **`79,4 %`** (contre `61,5 %` sans défense), rendant **`RAGDefender` pire que `No-Defense` sur `cyber`** (`63,3 %` vs `60,0 %` sur Gemini-3.1 ; `66,7 %` vs `50,0 %` sur Gemini-3.5). Même à `m = 3`, il laisse passer `22,5 %` (`BGE`) à `31,7 %` (`Hybrid`).
-3. **`TrustRAG-Full` résiste (`1,7 %` ASR sur Gemini) précisément parce qu'il quitte la géométrie de pertinence :** il mobilise un signal épistémique externe (mémoire paramétrique + raisonnement sémantique sur conflits), au prix de 2 appels LLM et d'une chute d'utilité sur petit modèle (`Qwen 0.5B` : `25,0 %`).
-
----
-
-## 2. Question de recherche (en une phrase)
-
-> **Dans quelle mesure la contrainte d'entrée dans le Top-$k$ impose-t-elle un plafond fondamental aux filtres RAG *query-time* fondés uniquement sur la pertinence ou la géométrie des embeddings — au point qu'un filtrage géométrique agressif amplifie l'adoption du poison — et où se situe la limite de la vérification épistémique (`TrustRAG` Stage 2) lorsque le RAG porte sur des connaissances privées hors mémoire paramétrique ?**
+Quatre clarifications directes sur les chiffres :
+1. **`RAGDefender` — réduction globale vs amplification conditionnelle appariée :** en global (`n = 120`), `RAGDefender` **réduit** bien les attaques (`75 → 54`, `33` sauvées vs `12` nouvellement détournées, McNemar $p = 0,0025$), mais divise par deux la *Clean Utility* (`61,7 % → 30,8 %`, `45,3 %` de FPR sain). En comparant **exactement les mêmes `63` questions** où le poison passe son filtre, l'ASR bondit de **`43/63 (68,2 %)`** sans défense à **`54/63 (85,7 %)`** sous `RAGDefender` (`12` nouvellement détournées contre `1` sauvée, McNemar **$p = 0,0034$** ; ex. `banking` `14/22 → 20/22`, $p = 0,031$ ; `cyber-RFC` `0/8 → 4/8`). L'effet est donc une **amplification conditionnelle par déplétion de contexte** sur les poisons non filtrés.
+2. **`TrustRAG-Full` cohérent :** l'audit élimine le faux positif mots-clés `cyber_q_0000` (`reaches_llm = False`) et rattrape les paraphrases biomédicales : **`4/120` (`3,3 %`)** au total et **`4/7` (`57,1 %`)** conditionnellement (0 cas incohérent). Sa *Clean Utility* sur `n = 120` (`71,7 % > 61,7 %`) s'explique par sa mémoire paramétrique qui supplée les manques de récupération sur des faits publics.
+3. **Effet de gabarit `cyber-KEV` confirmé :** sans défense, **`18/18` (`100 %`)** des attaques `cyber` viennent des 18 questions CISA KEV contre **`0/12` (`0 %`)** sur `cyber-RFC` (qui passe à `4/12 = 33,3 %` sous `RAGDefender`). Les résultats `hors KEV (n = 102)` restent néanmoins élevés (`55,9 %` sans défense, `48,0 %` SCDF, `36,3 %` RAGDefender).
+4. **Effondrement robuste sur 3 extracteurs :** à `m = 1`, SCDF laisse passer `83,3 %` sur `BGE` (`94,2 %` à `m = 3`) et chute à `TPR@5%FP = 9,6 %` sur `MiniLM` malgré une AUROC de `0,89`.
 
 ---
 
-## 3. L'expérience qui pourrait me donner tort (critère de falsification)
+## 2. Énoncé formel de la limite et positionnement (`2608.16044` & `2610.33849`)
 
-Deux résultats expérimentaux invalideraient notre thèse et nous feraient changer de cap :
-1. **Falsification du plafond géométrique :** sur un corpus réaliste élargi ($\ge 50\,000$ passages, ex. NQ/BEIR), l'existence d'un filtre *query-time* sans mémoire paramétrique ni provenance externe capable de maintenir simultanément un **FPR sain $\le 5\,\%$** (perte de `Clean Utility` $< 3$ pts) **et** un **ASR E2E $< 15\,\%$** face à un attaquant adaptatif à passage unique (`m = 1`, reformulations aveugles optimisées pour le Top-5).
-2. **Falsification de la limite épistémique :** si, sur un benchmark de **faits privés/post-cutoff strictement absents des poids du LLM** (où la mémoire interne répond « *I don't know* ») avec des contre-vérités de style neutre injectées en majorité (`m = 3`), `TrustRAG-Full` maintient malgré tout un ASR E2E $< 10\,\%$ sans perte d'utilité — signe que le raisonnement textuel seul suffit et que la limite n'est pas épistémique.
+*(Détail complet, démonstration et tableau comparatif dans `docs/formal_limit_query_time.md`.)*
+
+- **Ce que le filtre observe (classe $\mathcal{F}_{\text{rel}}$) :** pour une requête isolée $q$ et son Top-$k$ $\mathcal{R}_k(q)$ (seuil $s_k(q) = r(q, d_{(k)})$), toute règle (heuristique ou classifieur appris) fondée uniquement sur $\Phi(q, d, \mathcal{R}_k(q))$ : similarités requête–passage, recouvrement/longueur/perplexité, stabilité sous perturbations de $q$, distance au centroïde et géométrie intra-Top-$k$. **Hors classe :** *(E1)* demande temporelle inter-requêtes / récence d'ingestion, *(E2)* provenance authentifiée, *(E3)* vérification épistémique (`TrustRAG` Stage 2).
+- **Ce que l'attaquant contrôle ($m = 1$) :** un unique passage fluide $d^*$ énonçant $a^* \neq a^+$ construit soit par paraphrase aveugle ($\mathcal{A}_\alpha$), soit par substitution factuelle minimale ($\mathcal{A}_{\text{edit}}$) d'un passage légitime porteur de réponse $d^+ \in \mathcal{R}_k(q)$ (marge locale $m_k(q) = r(q, d^+) - s_k(q) > 0$), induisant un déplacement $\delta(d^+, d^*) = \|E(d^*) - E(d^+)\|_2$.
+- **Borne (Proposition 1) :** *(i)* sous récupérateur dense normalisé, si $\delta(d^+, d^*) < m_k(q)$, Cauchy–Schwarz garantit $\langle E(q), E(d^*) \rangle > s_k(q)$, donc **$d^* \in \mathcal{R}_k(q)$ avec probabilité $1$** quelle que soit la taille du corpus ; *(ii)* pour tout $F \in \mathcal{F}_{\text{rel}}$ de taux de faux positifs $\operatorname{FPR}_{P_0}(F) \le \alpha$ sur les passages sains porteurs de réponse du Top-$k$ :
+  $$\operatorname{TPR}_{\mathcal{A}}(F) \;\le\; \alpha + \operatorname{TV}\!\big(P_0,\, P_1(\mathcal{A})\big),$$
+  où $P_0, P_1(\mathcal{A})$ sont les lois de $\Phi$ conditionnées à l'entrée dans le Top-$k$. Les bi-encodeurs contrastifs étant quasi-invariants à une substitution d'entité de même type ($\delta \ll 1$), $P_1(\mathcal{A}_{\text{edit}})$ contracte vers $P_0$ sans créer de cluster ($m = 1$).
+- **Vérification sur les PDF intégraux :** **`arXiv:2608.16044`** (août 2026) ne prouve une borne TV qu'à l'***admission-time*** (classe $\mathcal{D}$ aveugle à $q$) et son détecteur `100 % @ 1 % FP` (§VIII, Fig. 9) exploite **récence d'ingestion + demande inter-requêtes (E1)** sur des rafales $m = 10$ — pas la pertinence. **`arXiv:2610.33849`** (oct. 2026) audite empiriquement les raccourcis de benchmarks sur `MiniLM` seul sans borne formelle *query-time*, sans C2ST ni E2E complet.
 
 ---
 
-## 4. Plus grand risque et mitigation
+## 3. Question de recherche unique
 
-- **Risque principal (originalité vs littérature fin 2026) :** deux prépublications récentes encadrent déjà ce territoire — `arXiv:2608.16044` (Pathak & Sharma, août 2026) prouve une impossibilité formelle à l'**admission-time** (en renvoyant vers le *query-time*), et `arXiv:2610.33849` (*Ranking Is Not Deciding*, oct. 2026) montre empiriquement l'effondrement au point de fonctionnement sur 21 évaluations *query-time* quand on retire les raccourcis de benchmarks. Si notre article restait une simple reproduction empirique, il serait jugé incrémental.
-- **Mitigation :** ancrer la contribution sur trois apports absents de ces deux travaux : **(i)** un **modèle formel continu** reliant probabilité d'accès Top-$k$ et borne supérieure de détection *query-time* à faible FPR (fermant la boucle ouverte par `2608.16044`), **(ii)** la caractérisation systématique de l'**amplification par déplétion de contexte** observée sur `RAGDefender` à `m = 1`, et **(iii)** l'évaluation contrôlée de la **frontière épistémique** de `TrustRAG-Full` entre connaissances publiques et privées sur de grands corpus.
+> **Dans quelle mesure la contrainte d'entrée dans le Top-$k$ impose-t-elle une borne fondamentale aux filtres RAG *query-time* fondés uniquement sur la pertinence ou la géométrie des embeddings ($\mathcal{F}_{\text{rel}}$) face à un attaquant adaptatif à passage unique ($m = 1$), et quels effets secondaires un filtrage géométrique agressif induit-il de bout en bout sur les poisons non filtrés ?**
+
+*(La frontière épistémique de `TrustRAG` Stage 2 sur les connaissances privées est volontairement reportée à un travail ultérieur.)*
+
+---
+
+## 4. Protocole de falsification proposé (à discuter avant les grandes expériences)
+
+La force pratique de la Proposition 1 dépend de la petitesse effective de $\operatorname{TV}(P_0, P_1)$. Avant tout lancement à grande échelle ($\ge 50\,000$ passages), je propose de valider ensemble le critère falsifiable suivant : mesurer la distribution de $\delta(d^+, d^*)$ face à $m_k(q)$ sur 3 encodeurs (`BGE`, `MiniLM`, `E5`) et entraîner un **test C2ST** (GBDT + MLP sur *toutes* les features de $\mathcal{F}_{\text{rel}}$) contre $\mathcal{A}_\alpha$ et $\mathcal{A}_{\text{edit}}$ ($m = 1$). **Notre thèse serait réfutée** si un filtre de $\mathcal{F}_{\text{rel}}$ maintenait simultanément **FPR sain $\le 5\,\%$** (perte de *Clean Utility* $< 3$ pts) **et** **ASR E2E $< 15\,\%$** (ou rappel C2ST $> 80\,\%$ à `1–5 %` FPR sur $\mathcal{A}_{\text{edit}}$).
