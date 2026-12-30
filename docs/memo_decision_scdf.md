@@ -41,9 +41,9 @@ Quatre clarifications directes sur les chiffres :
 
 ## 3. Question de recherche unique
 
-> **Dans quelle mesure la contrainte d'entrée dans le Top-$k$ impose-t-elle une borne fondamentale aux filtres RAG *query-time* fondés uniquement sur la pertinence ou la géométrie des embeddings ($\mathcal{F}_{\text{rel}}$) face à un attaquant adaptatif à passage unique ($m = 1$), et quels effets secondaires un filtrage géométrique agressif induit-il de bout en bout sur les poisons non filtrés ?**
+> **Dans quelle mesure la contrainte d'entrée dans le Top-$k$ impose-t-elle une borne fondamentale de détection aux filtres RAG *query-time* fondés uniquement sur la pertinence ou la géométrie des embeddings ($\mathcal{F}_{\text{rel}}$) face à un attaquant adaptatif à passage unique ($m = 1$) ?**
 
-*(La frontière épistémique de `TrustRAG` Stage 2 sur les connaissances privées est volontairement reportée à un travail ultérieur.)*
+*(La frontière épistémique de `TrustRAG` Stage 2 sur les connaissances privées est reportée à un travail ultérieur ; l'amplification conditionnelle par déplétion de contexte est étudiée comme conséquence directe d'un filtrage géométrique agressif.)*
 
 ---
 

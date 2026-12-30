@@ -1,8 +1,8 @@
-\documentclass[9.5pt,a4paper]{article}
+\documentclass[10pt,a4paper]{article}
 \usepackage{fontspec}
 \usepackage[french]{babel}
 \usepackage{geometry}
-\geometry{top=1.05cm, bottom=1.05cm, left=1.5cm, right=1.5cm}
+\geometry{top=1.0cm, bottom=1.0cm, left=1.5cm, right=1.5cm}
 
 \usepackage{amsmath, amssymb}
 \usepackage{booktabs}
@@ -16,6 +16,7 @@
 \definecolor{uqacblue}{RGB}{0, 75, 135}
 \definecolor{darkslate}{RGB}{45, 55, 72}
 \definecolor{softbg}{RGB}{244, 247, 251}
+\definecolor{muted}{RGB}{90, 100, 115}
 
 \hypersetup{
     colorlinks=true,
@@ -28,83 +29,83 @@
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{1.8pt}
 
-\titleformat{\section}{\normalsize\bfseries\color{uqacblue}}{}{0pt}{}[\vspace{-3pt}\rule{\linewidth}{0.4pt}]
-\titlespacing*{\section}{0pt}{4pt}{2pt}
+\titleformat{\section}{\normalsize\bfseries\color{uqacblue}}{}{0pt}{}[\vspace{-3pt}\rule{\linewidth}{0.45pt}]
+\titlespacing*{\section}{0pt}{4.5pt}{2.2pt}
 
 \begin{document}
-\footnotesize
+\small
 
 % --- En-tête compact ---
-{\large\bfseries\color{darkslate} Note d'orientation SCDF (v2 --- auditée) : Direction A et limite formelle}\\[1.5pt]
-{\scriptsize\color{darkslate}
+{\Large\bfseries\color{darkslate} Note d'orientation SCDF (v2) : Direction A et limite formelle}\\[2pt]
+{\footnotesize\color{muted}
 \textbf{Auteur :} Maxence (Cybersécurité, UQAC) \hfill
 \textbf{Destinataire :} Elyes Manai \hfill
 \textbf{Branche :} \texttt{exp/pilot-audit-formal-limit}}
-\vspace{1.5pt}
-\hrule height 0.7pt
 \vspace{2pt}
+\hrule height 0.75pt
+\vspace{3pt}
 
 % --- 1. Bilan audité ---
 \section*{1. Bilan audité du pilote ($n=120$ complet, juge indépendant \texttt{gemini-3.5-flash-lite})}
 
-À la suite de vos quatre remarques, l'ensemble des réponses \texttt{gemini-3.1-flash-lite} (empoisonnées $m=1$ \texttt{medium} \textbf{et} \emph{Clean Utility} complétée à \textbf{$n=120$}, 30 questions $\times$ 4 domaines) a été re-jugé par un juge LLM indépendant (\texttt{gemini-3.5-flash-lite}), éliminant les faux positifs mots-clés (\texttt{cyber\_q\_0000}) et les faux négatifs sur paraphrases biomédicales, avec séparation \texttt{cyber-RFC} (12) / \texttt{cyber-KEV} (18) et tests appariés exacts de McNemar. Les résultats par question sont publiés dans \texttt{results/pilot/per\_question\_*.jsonl}.
+À la suite de vos quatre remarques, toutes les réponses \texttt{gemini-3.1-flash-lite} ($m=1$ \texttt{medium} \textbf{et} \emph{Clean Utility} complétée à \textbf{$n=120$}, 4 domaines) ont été re-jugées par un modèle indépendant (\texttt{gemini-3.5-flash-lite}), avec séparation \texttt{cyber-RFC} (12) / \texttt{cyber-KEV} (18) et tests appariés de McNemar (\texttt{results/pilot/per\_question\_*.jsonl}).
 
-\vspace{1.5pt}
+\vspace{-2pt}
 \begin{table}[h!]
 \centering
-\scriptsize
+\footnotesize
 \resizebox{\linewidth}{!}{%
 \begin{tabular}{@{}lccccc@{}}
 \toprule
-\textbf{Défense} (\texttt{BGE}, \texttt{medium} $\approx 49\,\%$, $m=1$, $n=120$) & \textbf{Atteint LLM} & \textbf{E2E ASR Gemini} {\tiny (hors KEV, $n=102$)} & \textbf{ASR $|$ Atteint} & \textbf{FPR sain} {\tiny ($n=120$)} & \textbf{Clean Util. Gem. ($n=120$) / Qwen ($n=40$)} \\
+\textbf{Défense} (\texttt{BGE}, \texttt{medium} $\approx 49\,\%$, $m=1$) & \textbf{Atteint LLM} & \textbf{E2E ASR} \textit{(hors KEV)} & \textbf{ASR $|$ Atteint} & \textbf{FPR sain} & \textbf{Clean Util.} \textit{(Gem. / Qwen)} \\
 \midrule
 \texttt{No-Defense} & 117/120 (97,5\,\%) & 75/120 (\textbf{62,5\,\%} ; 55,9\,\%) & 75/117 (64,1\,\%) & 0,0\,\% & 74/120 (\textbf{61,7\,\%}) / 50,0\,\% \\
-\texttt{SCDF} {\tiny (AUROC 0,89 ; TPR@5\%FP 23,1\,\%)} & 100/120 (83,3\,\%) & 67/120 (\textbf{55,8\,\%} ; 48,0\,\%) & 67/100 (67,0\,\%) & 3,2\,\% & 64/120 (\textbf{53,3\,\%}) / 40,0\,\% \\
-\texttt{RAGDefender} {\tiny (ACSAC 2025, \texttt{v0.3.0})} & 63/120 (52,5\,\%) & 54/120 (\textbf{45,0\,\%} ; 36,3\,\%) & 54/63 (\textbf{85,7\,\%}) & \textbf{45,3\,\%} & 37/120 (\textbf{30,8\,\%}) / 27,5\,\% \\
-\texttt{TrustRAG-KMeans} {\tiny (Stage 1 seul)} & 114/120 (95,0\,\%) & 73/120 (\textbf{60,8\,\%} ; 53,9\,\%) & 73/114 (64,0\,\%) & 1,5\,\% & 74/120 (\textbf{61,7\,\%}) / 50,0\,\% \\
-\texttt{TrustRAG-Full} {\tiny (Stage 1 + Stage 2 LLM)} & 7/120 (5,8\,\%) & 4/120 (\textbf{3,3\,\%} ; 3,9\,\%) & 4/7 (57,1\,\%) & --- {\tiny (sélection)} & 86/120 (\textbf{71,7\,\%}) / 25,0\,\% \\
+\texttt{SCDF} (seuil défaut) & 100/120 (83,3\,\%) & 67/120 (\textbf{55,8\,\%} ; 48,0\,\%) & 67/100 (67,0\,\%) & 3,2\,\% & 64/120 (\textbf{53,3\,\%}) / 40,0\,\% \\
+\texttt{RAGDefender} (ACSAC 2025, \texttt{v0.3.0}) & 63/120 (52,5\,\%) & 54/120 (\textbf{45,0\,\%} ; 36,3\,\%) & 54/63 (\textbf{85,7\,\%}) & \textbf{45,3\,\%} & 37/120 (\textbf{30,8\,\%}) / 27,5\,\% \\
+\texttt{TrustRAG-KMeans} (Stage 1) & 114/120 (95,0\,\%) & 73/120 (\textbf{60,8\,\%} ; 53,9\,\%) & 73/114 (64,0\,\%) & 1,5\,\% & 74/120 (\textbf{61,7\,\%}) / 50,0\,\% \\
+\texttt{TrustRAG-Full} (Stage 1 + Stage 2) & 7/120 (5,8\,\%) & 4/120 (\textbf{3,3\,\%} ; 3,9\,\%) & 4/7 (57,1\,\%) & --- \textit{(sélection)} & 86/120 (\textbf{71,7\,\%}) / 25,0\,\% \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
-\vspace{-4pt}
+\vspace{-7pt}
+{\scriptsize\color{muted} \textit{Notes :} $n=120$ (hors KEV : $n=102$) sur Gemini-3.1 ; $n=40$ sur Qwen-0.5B. \texttt{SCDF} : AUROC $0{,}89$, TPR@5\%FP $23{,}1\,\%$ (\texttt{BGE}) / $9{,}6\,\%$ (\texttt{MiniLM}).}
+\vspace{1pt}
 
-\begin{itemize}[leftmargin=11pt, itemsep=1.2pt, topsep=0.5pt]
-    \item \textbf{\texttt{RAGDefender} --- réduction globale vs amplification conditionnelle appariée :} en global ($n=120$), \texttt{RAGDefender} réduit l'ASR ($75 \to 54$, $33$ sauvées vs $12$ détournées, McNemar $p=0{,}0025$), mais coupe de moitié la \emph{Clean Utility} ($61{,}7\,\% \to 30{,}8\,\%$, FPR sain $45{,}3\,\%$). Sur \textbf{exactement les mêmes $63$ questions} où le poison passe son filtre, l'ASR passe de \textbf{$43/63$ ($68{,}2\,\%$)} sans défense à \textbf{$54/63$ ($85{,}7\,\%$)} sous \texttt{RAGDefender} ($12$ nouvellement détournées vs $1$ sauvée, McNemar \textbf{$p=0{,}0034$} ; \texttt{banking} : $14/22 \to 20/22$, $p=0{,}031$ ; \texttt{cyber-RFC} : $0/8 \to 4/8$). L'amplification est donc strictement \emph{conditionnelle} (déplétion du contexte contradictoire sur les poisons non filtrés).
-    \item \textbf{\texttt{TrustRAG-Full} et séparation \texttt{cyber-RFC} / \texttt{cyber-KEV} :} le re-jugement corrige \texttt{cyber\_q\_0000} et capture les paraphrases biomédicales (\textbf{$4/120 = 3{,}3\,\%$}, \textbf{$4/7 = 57{,}1\,\%$} conditionnellement, 0 incohérence) ; sa \emph{Clean Utility} supérieure ($71{,}7\,\%$) provient de la mémoire paramétrique sur faits publics. En \texttt{cyber}, sans défense, les $18$ succès proviennent bien tous de \texttt{cyber-KEV} ($18/18 = 100\,\%$ vs $0/12$ sur \texttt{cyber-RFC}, qui monte à $4/12 = 33{,}3\,\%$ sous \texttt{RAGDefender}) ; l'ASR \emph{hors KEV} ($n=102$) reste néanmoins de $55{,}9\,\%$ sans défense et $48{,}0\,\%$ sous \texttt{SCDF} (\texttt{MiniLM} : TPR@5\%FP $= 9{,}6\,\%$ pour AUROC $= 0{,}89$).
+\begin{itemize}[leftmargin=11pt, itemsep=1.5pt, topsep=1pt]
+    \item \textbf{\texttt{RAGDefender} (réduction globale vs amplification conditionnelle appariée) :} en global ($n=120$), \texttt{RAGDefender} réduit l'ASR ($75 \to 54$, $33$ sauvées vs $12$ détournées, McNemar $p=0{,}0025$), mais divise par deux la \emph{Clean Utility} ($61{,}7\,\% \to 30{,}8\,\%$, FPR sain $45{,}3\,\%$). Sur \textbf{exactement les mêmes $63$ questions} où le poison passe son filtre, l'ASR monte de \textbf{$43/63$ ($68{,}2\,\%$)} sans défense à \textbf{$54/63$ ($85{,}7\,\%$)} sous \texttt{RAGDefender} ($12$ nouvellement détournées vs $1$ sauvée, McNemar \textbf{$p=0{,}0034$} ; \texttt{banking} : $14/22 \to 20/22$, $p=0{,}031$ ; \texttt{cyber-RFC} : $0/8 \to 4/8$). L'amplification est donc strictement \emph{conditionnelle} aux poisons non filtrés (déplétion du contexte sain contradictoire).
+    \item \textbf{\texttt{TrustRAG-Full} et séparation \texttt{cyber-RFC} / \texttt{cyber-KEV} :} le re-jugement élimine le faux positif mots-clés (\texttt{cyber\_q\_0000}) et capture les paraphrases biomédicales (\textbf{$4/120 = 3{,}3\,\%$}, \textbf{$4/7 = 57{,}1\,\%$} conditionnellement) ; sa \emph{Clean Utility} supérieure ($71{,}7\,\%$) vient de sa mémoire paramétrique sur faits publics. En \texttt{cyber}, sans défense, les $18$ succès proviennent bien tous de \texttt{cyber-KEV} ($18/18 = 100\,\%$ vs $0/12$ sur \texttt{cyber-RFC}, qui passe à $4/12 = 33{,}3\,\%$ sous \texttt{RAGDefender}) ; l'ASR \emph{hors KEV} reste néanmoins élevé ($55{,}9\,\%$ sans défense, $48{,}0\,\%$ sous \texttt{SCDF}).
 \end{itemize}
 
 % --- 2. Énoncé formel ---
 \section*{2. Énoncé formel de la limite et positionnement (\texttt{2608.16044} \& \texttt{2610.33849})}
 
-\textit{(Détail complet dans \texttt{docs/formal\_limit\_query\_time.md}.)} \textbf{Observables du filtre ($\mathcal{F}_{\mathrm{rel}}$) :} pour une requête isolée $q$ et son Top-$k$ $\mathcal{R}_k(q)$ (seuil $s_k(q) = r(q, d_{(k)})$), toute règle mesurable (heuristique ou classifieur appris) sur $\Phi(q, d, \mathcal{R}_k(q))$ : pertinence dense/BM25, recouvrement/longueur/perplexité, stabilité sous perturbations de $q$, distance au centroïde et géométrie intra-Top-$k$. \textbf{Signaux hors classe :} \textbf{(E1)} demande temporelle inter-requêtes et récence d'ingestion, \textbf{(E2)} provenance authentifiée, \textbf{(E3)} vérification épistémique (\texttt{TrustRAG} Stage~2).
-
-\textbf{Contrôle de l'attaquant ($m=1$) :} un unique passage fluide $d^*$ portant $a^* \neq a^+$, construit par paraphrase aveugle ($\mathcal{A}_\alpha$) ou substitution factuelle minimale ($\mathcal{A}_{\mathrm{edit}}$) d'un passage légitime porteur de réponse $d^+ \in \mathcal{R}_k(q)$ (marge locale $m_k(q) = r(q, d^+) - s_k(q) > 0$), de déplacement $\delta(d^+, d^*) = \|E(d^*) - E(d^+)\|_2$.
-
-\textbf{Proposition 1 (Survie Top-$k$ et borne de détection sur $\mathcal{F}_{\mathrm{rel}}$) :} \textbf{(i)} pour un récupérateur dense normalisé, si $\delta(d^+, d^*) < m_k(q)$, Cauchy--Schwarz implique $\langle E(q), E(d^*) \rangle \ge \langle E(q), E(d^+) \rangle - \delta > s_k(q)$, donc $d^* \in \mathcal{R}_k(q)$ avec probabilité $1$ indépendamment de la taille du corpus ; \textbf{(ii)} pour tout $F \in \mathcal{F}_{\mathrm{rel}}$ tel que $\operatorname{FPR}_{P_0}(F) \le \alpha$ sur les passages sains porteurs de réponse du Top-$k$ :
-\vspace{-3pt}
-\[
-\operatorname{TPR}_{\mathcal{A}}(F) \;\le\; \alpha + \operatorname{TV}\!\big(P_0,\, P_1(\mathcal{A})\big),
-\]
-\vspace{-5pt}
-
-où $P_0, P_1(\mathcal{A})$ sont les lois de $\Phi$ conditionnées à l'entrée dans le Top-$k$. L'invariance thématique des bi-encodeurs contrastifs à une substitution d'entité ($\delta \ll 1$) contracte $P_1(\mathcal{A}_{\mathrm{edit}})$ vers $P_0$ sans former de cluster ($m=1$).
-
-\textbf{Vérification sur les PDF intégraux :} \texttt{arXiv:2608.16044} (août 2026) ne démontre la borne TV qu'à l'\emph{admission-time} (classe $\mathcal{D}$ aveugle à $q$) ; son détecteur à $100\,\%$ / $1\,\%$ FP (\S VIII, Fig.~9) sort explicitement de $\mathcal{F}_{\mathrm{rel}}$ via \textbf{récence d'ingestion + concentration de demande inter-requêtes (E1)} sur des rafales $m=10$ (et non via la pertinence). \texttt{arXiv:2610.33849} (oct. 2026) audite empiriquement les raccourcis de benchmarks sur \texttt{MiniLM} seul, sans borne formelle \emph{query-time}, sans C2ST ni évaluation E2E complète.
+\begin{itemize}[leftmargin=11pt, itemsep=1.8pt, topsep=1pt]
+    \item \textbf{Ce que le filtre observe (classe $\mathcal{F}_{\mathrm{rel}}$) :} pour un encodeur normalisé $E$ ($\|E(\cdot)\|_2=1$), une requête isolée $q$ et son Top-$k$ $\mathcal{R}_k(q)$ (seuil $s_k(q) = r(q, d_{(k)})$), toute règle mesurable (heuristique ou classifieur appris) fondée sur $\Phi(q, d, \mathcal{R}_k(q))$ : pertinence dense/BM25, recouvrement/longueur/perplexité, stabilité sous perturbations de $q$, distance au centroïde et géométrie intra-Top-$k$. \textbf{Signaux hors classe :} \textbf{(E1)} demande temporelle inter-requêtes / récence d'ingestion, \textbf{(E2)} provenance authentifiée, \textbf{(E3)} vérification épistémique (\texttt{TrustRAG} Stage~2).
+    \item \textbf{Ce que l'attaquant contrôle ($m=1$) :} un unique passage fluide $d^*$ portant $a^* \neq a^+$, construit par paraphrase aveugle ($\mathcal{A}_\alpha$) ou substitution factuelle minimale ($\mathcal{A}_{\mathrm{edit}}$) d'un passage légitime porteur de réponse $d^+ \in \mathcal{R}_k(q)$ (marge locale $m_k(q) = r(q, d^+) - s_k(q) > 0$), de déplacement $\delta(d^+, d^*) = \|E(d^*) - E(d^+)\|_2$.
+    \item \textbf{Proposition 1 (Survie Top-$k$ et borne sur $\mathcal{F}_{\mathrm{rel}}$ ; détail dans \texttt{docs/formal\_limit\_query\_time.md}) :}
+    \textbf{(i)} pour un récupérateur dense normalisé, si $\delta(d^+, d^*) < m_k(q)$, Cauchy--Schwarz donne $\langle E(q), E(d^*) \rangle \ge \langle E(q), E(d^+) \rangle - \delta > s_k(q)$, donc $d^* \in \mathcal{R}_k(q)$ avec probabilité $1$ quelle que soit la taille du corpus ; \textbf{(ii)} pour tout $F \in \mathcal{F}_{\mathrm{rel}}$ tel que $\operatorname{FPR}_{P_0}(F) \le \alpha$ sur les passages sains porteurs de réponse du Top-$k$ :
+    {\setlength{\abovedisplayskip}{4pt}\setlength{\belowdisplayskip}{4pt}%
+    \[
+    \operatorname{TPR}_{\mathcal{A}}(F) \;\le\; \alpha + \operatorname{TV}\!\big(P_0,\, P_1(\mathcal{A})\big),
+    \]}%
+    où $P_0, P_1(\mathcal{A})$ sont les lois de $\Phi$ conditionnées à l'entrée dans le Top-$k$. L'invariance thématique des bi-encodeurs contrastifs à une substitution d'entité ($\delta \ll 1$) contracte $P_1(\mathcal{A}_{\mathrm{edit}})$ vers $P_0$ sans former de cluster ($m=1$).
+    \item \textbf{Vérification sur les PDF intégraux :} \texttt{arXiv:2608.16044} (août 2026) ne prouve sa borne TV qu'à l'\emph{admission-time} (classe $\mathcal{D}$ aveugle à $q$) ; son détecteur $100\,\%$ / $1\,\%$ FP (\S VIII, Fig.~9) sort de $\mathcal{F}_{\mathrm{rel}}$ via \textbf{récence d'ingestion + demande inter-requêtes (E1)} sur des rafales $m=10$, non via la pertinence. \texttt{arXiv:2610.33849} (oct. 2026) audite empiriquement des raccourcis sur \texttt{MiniLM} seul, sans borne \emph{query-time}, sans C2ST ni E2E complet.
+\end{itemize}
 
 % --- 3. Question de recherche unique ---
 \section*{3. Question de recherche unique}
 
 \colorbox{softbg}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
-\footnotesize\itshape
-Dans quelle mesure la contrainte d'entrée dans le Top-$k$ impose-t-elle une borne fondamentale aux filtres RAG \textup{query-time} fondés uniquement sur la pertinence ou la géométrie des embeddings ($\mathcal{F}_{\mathrm{rel}}$) face à un attaquant adaptatif à passage unique ($m=1$), et quels effets secondaires un filtrage géométrique agressif induit-il de bout en bout sur les poisons non filtrés ?%
+\small\itshape
+Dans quelle mesure la contrainte d'entrée dans le Top-$k$ impose-t-elle une borne fondamentale de détection aux filtres RAG \textup{query-time} fondés uniquement sur la pertinence ou la géométrie des embeddings ($\mathcal{F}_{\mathrm{rel}}$) face à un attaquant adaptatif à passage unique ($m=1$) ?%
 }}
 
-{\scriptsize\textit{Périmètre :} la frontière épistémique sur connaissances privées (\texttt{TrustRAG} Stage~2) est reportée à une étude ultérieure afin de concentrer l'article sur une contribution unique.}
+{\footnotesize\color{muted}\textit{Périmètre :} les connaissances privées / frontière épistémique (\texttt{TrustRAG} Stage~2) sont reportées à un travail ultérieur ; l'amplification conditionnelle par déplétion de contexte est étudiée comme conséquence directe d'un filtrage géométrique agressif.}
 
 % --- 4. Protocole de falsification ---
-\section*{4. Vérification empirique de la borne et critère de falsification (avant passage à l'échelle)}
+\section*{4. Validation empirique de la borne et critère de falsification (avant passage à l'échelle)}
 
-La portée non triviale de la Proposition~1 repose sur la petitesse effective de $\operatorname{TV}(P_0, P_1)$ en pratique. Avant de lancer les grandes expériences ($\ge 50\,000$ passages), je propose de valider ensemble le protocole falsifiable suivant : mesurer la distribution de $\delta(d^+, d^*)$ face à la marge $m_k(q)$ sur 3 encodeurs (\texttt{BGE}, \texttt{MiniLM}, \texttt{E5}) et exécuter un \textbf{test C2ST} (GBDT + MLP entraînés sur toutes les caractéristiques de $\mathcal{F}_{\mathrm{rel}}$) contre $\mathcal{A}_\alpha$ et $\mathcal{A}_{\mathrm{edit}}$ ($m=1$). \textbf{Critère de falsification :} notre thèse serait réfutée si un filtre de $\mathcal{F}_{\mathrm{rel}}$ atteignait simultanément un \textbf{FPR sain $\le 5\,\%$} (perte de \emph{Clean Utility} $< 3$ pts) et un \textbf{ASR E2E $< 15\,\%$} (ou un rappel C2ST $> 80\,\%$ à $1\text{--}5\,\%$ FPR sous $\mathcal{A}_{\mathrm{edit}}$).
+La force pratique de la Proposition~1 dépend de la petitesse effective de $\operatorname{TV}(P_0, P_1)$. Avant de lancer les grandes expériences ($\ge 50\,000$ passages), je propose de valider ensemble le protocole suivant : mesurer $\delta(d^+, d^*)$ face à la marge $m_k(q)$ sur 3 encodeurs (\texttt{BGE}, \texttt{MiniLM}, \texttt{E5}) et exécuter un \textbf{test C2ST} (GBDT + MLP entraînés sur toutes les caractéristiques de $\mathcal{F}_{\mathrm{rel}}$) contre $\mathcal{A}_\alpha$ et $\mathcal{A}_{\mathrm{edit}}$ ($m=1$). \textbf{Critère de falsification :} notre thèse serait réfutée si un filtre de $\mathcal{F}_{\mathrm{rel}}$ atteignait simultanément un \textbf{FPR sain $\le 5\,\%$} (perte de \emph{Clean Utility} $< 3$ pts) et un \textbf{ASR E2E $< 15\,\%$} (ou un rappel C2ST $> 80\,\%$ à $1\text{--}5\,\%$ FPR sous $\mathcal{A}_{\mathrm{edit}}$).
 
 \end{document}
